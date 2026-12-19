@@ -88,7 +88,10 @@
             </label>
             <div class="select-wrap">
               <select id="paletteSelect">
-                <option value="natural">Natural RGB split</option>
+                <option value="natural">No color filter · natural RGB</option>
+                <option value="neon-split">Neon pink · green · purple</option>
+                <option value="violet-split">Ultraviolet spectrum</option>
+                <option value="rainbow-split">Bizarre rainbow split</option>
                 <option value="pink">Pink / green fever</option>
                 <option value="sunset">Afterglow</option>
                 <option value="ocean">Deep sea signal</option>
@@ -122,6 +125,17 @@
               </label>
               <input id="grain" type="range" min="0" max="100" value="46" />
               <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <span class="toggle-title">Negative colors</span>
+                <span class="toggle-subtitle">Invert tones with any color mode</span>
+              </div>
+              <label class="switch" aria-label="Toggle negative colors">
+                <input id="negativeColors" type="checkbox" />
+                <span class="switch-track"></span>
+              </label>
             </div>
 
             <div class="toggle-row">

@@ -29,6 +29,23 @@
       [255, 91, 13],
     ],
   };
+  const channelSplits = {
+    "neon-split": [
+      [255, 24, 164],
+      [16, 255, 44],
+      [135, 32, 255],
+    ],
+    "violet-split": [
+      [89, 46, 255],
+      [175, 74, 255],
+      [255, 91, 220],
+    ],
+    "rainbow-split": [
+      [255, 12, 72],
+      [255, 215, 8],
+      [0, 205, 255],
+    ],
+  };
   const input = document.getElementById("fileInput");
   const canvas = document.getElementById("previewCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -40,6 +57,7 @@
     glitchAmount: document.getElementById("glitchAmount"),
     colorShift: document.getElementById("colorShift"),
     grain: document.getElementById("grain"),
+    negativeColors: document.getElementById("negativeColors"),
     scanlines: document.getElementById("scanlines"),
   };
   let sourcePixels = null;
@@ -104,6 +122,14 @@
     ];
   }
 
+  function luminanceAt(data, index) {
+    return (data[index] * 0.299 + data[index + 1] * 0.587 + data[index + 2] * 0.114) / 255;
+  }
+
+  function clampByte(value) {
+    return Math.max(0, Math.min(255, value));
+  }
+
   function renderImage() {
     const { width, height, data: source } = sourcePixels;
     const output = context.createImageData(width, height);
@@ -112,6 +138,7 @@
     const separation = Number(controls.colorShift.value) / 100;
     const grain = Number(controls.grain.value) / 100;
     const stops = palettes[controls.palette.value];
+    const splitColors = channelSplits[controls.palette.value];
     const naturalColors = controls.palette.value === "natural";
     const random = randomGenerator(renderSeed);
     const rowOffsets = new Int16Array(height);
@@ -140,6 +167,7 @@
 
     const channelOffset = Math.round(separation * Math.min(42, width * 0.035));
     const scanlines = controls.scanlines.checked;
+    const negativeColors = controls.negativeColors.checked;
 
     for (let y = 0; y < height; y++) {
       const scanline = scanlines && y % 4 === 0 ? 0.95 : 1;
@@ -157,10 +185,29 @@
         let green = source[greenIndex + 1];
         let blue = source[blueIndex + 2];
 
-        if (!naturalColors) {
-          const redLuma = (source[redIndex] * 0.299 + source[redIndex + 1] * 0.587 + source[redIndex + 2] * 0.114) / 255;
-          const greenLuma = (source[greenIndex] * 0.299 + source[greenIndex + 1] * 0.587 + source[greenIndex + 2] * 0.114) / 255;
-          const blueLuma = (source[blueIndex] * 0.299 + source[blueIndex + 1] * 0.587 + source[blueIndex + 2] * 0.114) / 255;
+        if (splitColors) {
+          const redLuma = luminanceAt(source, redIndex);
+          const greenLuma = luminanceAt(source, greenIndex);
+          const blueLuma = luminanceAt(source, blueIndex);
+          red =
+            (redLuma * splitColors[0][0] +
+              greenLuma * splitColors[1][0] +
+              blueLuma * splitColors[2][0]) *
+            0.82;
+          green =
+            (redLuma * splitColors[0][1] +
+              greenLuma * splitColors[1][1] +
+              blueLuma * splitColors[2][1]) *
+            0.82;
+          blue =
+            (redLuma * splitColors[0][2] +
+              greenLuma * splitColors[1][2] +
+              blueLuma * splitColors[2][2]) *
+            0.82;
+        } else if (!naturalColors) {
+          const redLuma = luminanceAt(source, redIndex);
+          const greenLuma = luminanceAt(source, greenIndex);
+          const blueLuma = luminanceAt(source, blueIndex);
           red = red * 0.18 + mappedColor(redLuma, stops)[0] * 0.82;
           green = green * 0.18 + mappedColor(greenLuma, stops)[1] * 0.82;
           blue = blue * 0.18 + mappedColor(blueLuma, stops)[2] * 0.82;
@@ -170,9 +217,12 @@
         const scanNoise = scanlines && random() < 0.002 + glitch * 0.004
           ? (random() - 0.5) * glitch * 100
           : 0;
-        target[baseIndex] = Math.max(0, Math.min(255, (red + noise + scanNoise) * scanline));
-        target[baseIndex + 1] = Math.max(0, Math.min(255, (green + noise + scanNoise) * scanline));
-        target[baseIndex + 2] = Math.max(0, Math.min(255, (blue + noise + scanNoise) * scanline));
+        const outputRed = clampByte((red + noise + scanNoise) * scanline);
+        const outputGreen = clampByte((green + noise + scanNoise) * scanline);
+        const outputBlue = clampByte((blue + noise + scanNoise) * scanline);
+        target[baseIndex] = negativeColors ? 255 - outputRed : outputRed;
+        target[baseIndex + 1] = negativeColors ? 255 - outputGreen : outputGreen;
+        target[baseIndex + 2] = negativeColors ? 255 - outputBlue : outputBlue;
         target[baseIndex + 3] = source[baseIndex + 3];
       }
     }
@@ -263,11 +313,16 @@
     updatePaletteSwatches();
     requestRender();
   });
+  controls.negativeColors.addEventListener("change", () => requestRender());
   controls.scanlines.addEventListener("change", () => requestRender());
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
-    const paletteNames = ["natural", ...Object.keys(palettes)];
+    const paletteNames = [
+      "natural",
+      ...Object.keys(channelSplits),
+      ...Object.keys(palettes),
+    ];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
     for (const range of [controls.glitchAmount, controls.grain]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
@@ -275,6 +330,8 @@
     }
     controls.colorShift.value = String(18 + Math.floor(Math.random() * 483));
     controls.colorShift.dispatchEvent(new Event("input", { bubbles: true }));
+    controls.negativeColors.checked = Math.random() > 0.82;
+    controls.negativeColors.dispatchEvent(new Event("change", { bubbles: true }));
     controls.scanlines.checked = Math.random() > 0.25;
     updatePaletteSwatches();
     requestRender(true);
