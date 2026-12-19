@@ -15,7 +15,7 @@
   <body>
     <div class="page-shell">
       <header class="topbar">
-        <a class="wordmark"         href="index.html" aria-label="Chromancer home">
+        <a class="wordmark" href="index.html" aria-label="Chromancer home">
           <span class="wordmark-icon" aria-hidden="true">✳</span>
           CHROMANCER<span class="wordmark-period">.</span>
         </a>
@@ -27,8 +27,8 @@
             <p class="eyebrow"><span class="live-dot"></span> A little beautiful damage</p>
             <h1>Bend the <span>image.</span></h1>
             <p class="intro-text">
-              Turn a photo into a neon daydream. Pick a look, push a few
-              controls, make something weird.
+              Split the colors. Tear the signal. Keep the photo. Start with
+              natural RGB or push it into a neon recipe.
             </p>
           </div>
           <div class="intro-note"><span>01</span> YOUR PHOTO NEVER LEAVES YOUR DEVICE</div>
@@ -84,10 +84,11 @@
             </div>
 
             <label class="control-label" for="paletteSelect">
-              <span>Color recipe</span><span class="control-index">01</span>
+              <span>Color mode</span><span class="control-index">01</span>
             </label>
             <div class="select-wrap">
               <select id="paletteSelect">
+                <option value="natural">Natural RGB split</option>
                 <option value="pink">Pink / green fever</option>
                 <option value="sunset">Afterglow</option>
                 <option value="ocean">Deep sea signal</option>
@@ -100,26 +101,26 @@
             </div>
 
             <div class="slider-control">
-              <label class="control-label" for="intensity">
-                <span>Glitch intensity</span><output id="intensityValue">68</output>
+              <label class="control-label" for="glitchAmount">
+                <span>Horizontal tearing</span><output id="glitchValue">48</output>
               </label>
-              <input id="intensity" type="range" min="0" max="100" value="68" />
-              <div class="range-ends"><span>SUBTLE</span><span>UNHINGED</span></div>
+              <input id="glitchAmount" type="range" min="0" max="100" value="48" />
+              <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
             </div>
 
             <div class="slider-control">
               <label class="control-label" for="colorShift">
-                <span>Color separation</span><output id="colorShiftValue">52</output>
+                <span>RGB separation</span><output id="colorShiftValue">72</output>
               </label>
-              <input id="colorShift" type="range" min="0" max="100" value="52" />
-              <div class="range-ends"><span>IN SYNC</span><span>OUT OF PHASE</span></div>
+              <input id="colorShift" type="range" min="0" max="100" value="72" />
+              <div class="range-ends"><span>ALIGNED</span><span>PRISMATIC</span></div>
             </div>
 
             <div class="slider-control grain-control">
               <label class="control-label" for="grain">
-                <span>Film grain</span><output id="grainValue">34</output>
+                <span>Signal grain</span><output id="grainValue">46</output>
               </label>
-              <input id="grain" type="range" min="0" max="100" value="34" />
+              <input id="grain" type="range" min="0" max="100" value="46" />
               <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
             </div>
 

@@ -37,7 +37,7 @@
   const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
   const controls = {
     palette: document.getElementById("paletteSelect"),
-    intensity: document.getElementById("intensity"),
+    glitchAmount: document.getElementById("glitchAmount"),
     colorShift: document.getElementById("colorShift"),
     grain: document.getElementById("grain"),
     scanlines: document.getElementById("scanlines"),
@@ -104,63 +104,72 @@
     const { width, height, data: source } = sourcePixels;
     const output = context.createImageData(width, height);
     const target = output.data;
-    const intensity = Number(controls.intensity.value) / 100;
+    const glitch = Number(controls.glitchAmount.value) / 100;
     const separation = Number(controls.colorShift.value) / 100;
     const grain = Number(controls.grain.value) / 100;
     const stops = palettes[controls.palette.value];
+    const naturalColors = controls.palette.value === "natural";
     const random = randomGenerator(renderSeed);
     const rowOffsets = new Int16Array(height);
-    const maxSliceOffset = Math.round(intensity * Math.min(55, width * 0.065));
+    const rowStarts = new Uint16Array(height);
+    const rowEnds = new Uint16Array(height);
+    rowStarts.fill(width);
+    const maxSliceOffset = Math.round(glitch * Math.min(90, width * 0.09));
 
     for (let y = 0; y < height; ) {
-      const sliceHeight = 2 + Math.floor(random() * (3 + intensity * 14));
-      const offset = random() < intensity * 0.76
+      const sliceHeight = 1 + Math.floor(random() * (2 + glitch * 10));
+      const shouldTear = random() < glitch * 0.9;
+      const start = shouldTear ? Math.floor(random() * Math.max(1, width * 0.72)) : width;
+      const end = shouldTear
+        ? Math.min(width, start + Math.max(8, Math.round(width * (0.1 + random() * 0.72))))
+        : width;
+      const offset = shouldTear
         ? Math.round((random() * 2 - 1) * maxSliceOffset)
         : 0;
       for (let row = y; row < Math.min(height, y + sliceHeight); row++) {
         rowOffsets[row] = offset;
+        rowStarts[row] = start;
+        rowEnds[row] = end;
       }
       y += sliceHeight;
     }
 
-    const channelOffset = Math.round(separation * Math.min(24, width * 0.025));
-    const colorMix = 0.16 + intensity * 0.82;
+    const channelOffset = Math.round(separation * Math.min(42, width * 0.035));
     const scanlines = controls.scanlines.checked;
 
     for (let y = 0; y < height; y++) {
-      const rowOffset = rowOffsets[y];
-      const scanline = scanlines && y % 4 === 0 ? 0.86 : 1;
+      const scanline = scanlines && y % 4 === 0 ? 0.95 : 1;
       for (let x = 0; x < width; x++) {
-        const redX = Math.max(0, Math.min(width - 1, x + rowOffset + channelOffset));
-        const greenX = Math.max(0, Math.min(width - 1, x + rowOffset));
-        const blueX = Math.max(0, Math.min(width - 1, x + rowOffset - channelOffset));
+        const rowOffset = x >= rowStarts[y] && x < rowEnds[y] ? rowOffsets[y] : 0;
+        const shiftedX = Math.max(0, Math.min(width - 1, x + rowOffset));
+        const redX = Math.max(0, Math.min(width - 1, shiftedX + channelOffset));
+        const greenX = shiftedX;
+        const blueX = Math.max(0, Math.min(width - 1, shiftedX - channelOffset));
         const redIndex = (y * width + redX) * 4;
         const greenIndex = (y * width + greenX) * 4;
         const blueIndex = (y * width + blueX) * 4;
-        const redLuma = (source[redIndex] * 0.299 + source[redIndex + 1] * 0.587 + source[redIndex + 2] * 0.114) / 255;
-        const greenLuma = (source[greenIndex] * 0.299 + source[greenIndex + 1] * 0.587 + source[greenIndex + 2] * 0.114) / 255;
-        const blueLuma = (source[blueIndex] * 0.299 + source[blueIndex + 1] * 0.587 + source[blueIndex + 2] * 0.114) / 255;
-        const red = mappedColor(redLuma, stops);
-        const green = mappedColor(greenLuma, stops);
-        const blue = mappedColor(blueLuma, stops);
         const baseIndex = (y * width + x) * 4;
-        const originalLuma =
-          (source[baseIndex] * 0.299 + source[baseIndex + 1] * 0.587 + source[baseIndex + 2] * 0.114) / 255;
-        const noise = (random() - 0.5) * grain * 96;
-        const scanNoise = scanlines && random() < 0.002 + intensity * 0.004
-          ? (random() - 0.5) * intensity * 100
-          : 0;
-        const preserve = 1 - colorMix;
-        target[baseIndex] = Math.max(0, Math.min(255, (source[baseIndex] * preserve + red[0] * colorMix + noise + scanNoise) * scanline));
-        target[baseIndex + 1] = Math.max(0, Math.min(255, (source[baseIndex + 1] * preserve + green[1] * colorMix + noise + scanNoise) * scanline));
-        target[baseIndex + 2] = Math.max(0, Math.min(255, (source[baseIndex + 2] * preserve + blue[2] * colorMix + noise + scanNoise) * scanline));
-        target[baseIndex + 3] = 255;
+        let red = source[redIndex];
+        let green = source[greenIndex + 1];
+        let blue = source[blueIndex + 2];
 
-        if (scanlines && originalLuma > 0.93 && y % 4 === 0) {
-          target[baseIndex] = Math.min(255, target[baseIndex] + 30);
-          target[baseIndex + 1] = Math.min(255, target[baseIndex + 1] + 30);
-          target[baseIndex + 2] = Math.min(255, target[baseIndex + 2] + 30);
+        if (!naturalColors) {
+          const redLuma = (source[redIndex] * 0.299 + source[redIndex + 1] * 0.587 + source[redIndex + 2] * 0.114) / 255;
+          const greenLuma = (source[greenIndex] * 0.299 + source[greenIndex + 1] * 0.587 + source[greenIndex + 2] * 0.114) / 255;
+          const blueLuma = (source[blueIndex] * 0.299 + source[blueIndex + 1] * 0.587 + source[blueIndex + 2] * 0.114) / 255;
+          red = red * 0.18 + mappedColor(redLuma, stops)[0] * 0.82;
+          green = green * 0.18 + mappedColor(greenLuma, stops)[1] * 0.82;
+          blue = blue * 0.18 + mappedColor(blueLuma, stops)[2] * 0.82;
         }
+
+        const noise = (random() - 0.5) * grain * 80;
+        const scanNoise = scanlines && random() < 0.002 + glitch * 0.004
+          ? (random() - 0.5) * glitch * 100
+          : 0;
+        target[baseIndex] = Math.max(0, Math.min(255, (red + noise + scanNoise) * scanline));
+        target[baseIndex + 1] = Math.max(0, Math.min(255, (green + noise + scanNoise) * scanline));
+        target[baseIndex + 2] = Math.max(0, Math.min(255, (blue + noise + scanNoise) * scanline));
+        target[baseIndex + 3] = source[baseIndex + 3];
       }
     }
     context.putImageData(output, 0, 0);
@@ -234,7 +243,7 @@
   document.addEventListener("drop", (event) => event.preventDefault());
 
   for (const [id, outputId] of [
-    ["intensity", "intensityValue"],
+    ["glitchAmount", "glitchValue"],
     ["colorShift", "colorShiftValue"],
     ["grain", "grainValue"],
   ]) {
@@ -254,9 +263,9 @@
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
-    const paletteNames = Object.keys(palettes);
+    const paletteNames = ["natural", ...Object.keys(palettes)];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
-    for (const range of [controls.intensity, controls.colorShift, controls.grain]) {
+    for (const range of [controls.glitchAmount, controls.colorShift, controls.grain]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
       range.dispatchEvent(new Event("input", { bubbles: true }));
     }
