@@ -1,0 +1,284 @@
+(() => {
+  "use strict";
+
+  const MAX_IMAGE_EDGE = 1800;
+  const MAX_FILE_SIZE = 20 * 1024 * 1024;
+  const palettes = {
+    pink: [
+      [15, 5, 48],
+      [219, 21, 200],
+      [46, 255, 24],
+      [255, 176, 44],
+    ],
+    sunset: [
+      [31, 8, 63],
+      [245, 39, 130],
+      [255, 137, 52],
+      [255, 225, 112],
+    ],
+    ocean: [
+      [8, 13, 57],
+      [40, 74, 255],
+      [25, 222, 213],
+      [226, 255, 237],
+    ],
+    acid: [
+      [29, 10, 54],
+      [229, 30, 255],
+      [191, 255, 0],
+      [255, 91, 13],
+    ],
+  };
+  const input = document.getElementById("fileInput");
+  const canvas = document.getElementById("previewCanvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const dropZone = document.getElementById("dropZone");
+  const sourceCanvas = document.createElement("canvas");
+  const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
+  const controls = {
+    palette: document.getElementById("paletteSelect"),
+    intensity: document.getElementById("intensity"),
+    colorShift: document.getElementById("colorShift"),
+    grain: document.getElementById("grain"),
+    scanlines: document.getElementById("scanlines"),
+  };
+  let sourcePixels = null;
+  let imageName = "";
+  let imageUrl = null;
+  let renderSeed = Math.random() * 0xffffffff;
+  let renderQueued = false;
+  let toastTimer;
+
+  function showToast(message) {
+    const toast = document.getElementById("toast");
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2600);
+  }
+
+  function updateRange(inputElement, outputElement) {
+    outputElement.value = inputElement.value;
+    inputElement.style.setProperty("--range", `${inputElement.value}%`);
+  }
+
+  function updatePaletteSwatches() {
+    document.getElementById("paletteSwatches").dataset.palette = controls.palette.value;
+  }
+
+  function requestRender(newSeed = false) {
+    if (newSeed) renderSeed = Math.random() * 0xffffffff;
+    if (!sourcePixels || renderQueued) return;
+    renderQueued = true;
+    window.requestAnimationFrame(() => {
+      renderQueued = false;
+      renderImage();
+    });
+  }
+
+  function randomGenerator(seed) {
+    let value = seed >>> 0;
+    return () => {
+      value += 0x6d2b79f5;
+      let next = value;
+      next = Math.imul(next ^ (next >>> 15), next | 1);
+      next ^= next + Math.imul(next ^ (next >>> 7), next | 61);
+      return ((next ^ (next >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function mappedColor(luminance, stops) {
+    const position = Math.max(0, Math.min(0.99999, luminance)) * (stops.length - 1);
+    const index = Math.floor(position);
+    const fraction = position - index;
+    const start = stops[index];
+    const end = stops[index + 1];
+    return [
+      start[0] + (end[0] - start[0]) * fraction,
+      start[1] + (end[1] - start[1]) * fraction,
+      start[2] + (end[2] - start[2]) * fraction,
+    ];
+  }
+
+  function renderImage() {
+    const { width, height, data: source } = sourcePixels;
+    const output = context.createImageData(width, height);
+    const target = output.data;
+    const intensity = Number(controls.intensity.value) / 100;
+    const separation = Number(controls.colorShift.value) / 100;
+    const grain = Number(controls.grain.value) / 100;
+    const stops = palettes[controls.palette.value];
+    const random = randomGenerator(renderSeed);
+    const rowOffsets = new Int16Array(height);
+    const maxSliceOffset = Math.round(intensity * Math.min(55, width * 0.065));
+
+    for (let y = 0; y < height; ) {
+      const sliceHeight = 2 + Math.floor(random() * (3 + intensity * 14));
+      const offset = random() < intensity * 0.76
+        ? Math.round((random() * 2 - 1) * maxSliceOffset)
+        : 0;
+      for (let row = y; row < Math.min(height, y + sliceHeight); row++) {
+        rowOffsets[row] = offset;
+      }
+      y += sliceHeight;
+    }
+
+    const channelOffset = Math.round(separation * Math.min(24, width * 0.025));
+    const colorMix = 0.16 + intensity * 0.82;
+    const scanlines = controls.scanlines.checked;
+
+    for (let y = 0; y < height; y++) {
+      const rowOffset = rowOffsets[y];
+      const scanline = scanlines && y % 4 === 0 ? 0.86 : 1;
+      for (let x = 0; x < width; x++) {
+        const redX = Math.max(0, Math.min(width - 1, x + rowOffset + channelOffset));
+        const greenX = Math.max(0, Math.min(width - 1, x + rowOffset));
+        const blueX = Math.max(0, Math.min(width - 1, x + rowOffset - channelOffset));
+        const redIndex = (y * width + redX) * 4;
+        const greenIndex = (y * width + greenX) * 4;
+        const blueIndex = (y * width + blueX) * 4;
+        const redLuma = (source[redIndex] * 0.299 + source[redIndex + 1] * 0.587 + source[redIndex + 2] * 0.114) / 255;
+        const greenLuma = (source[greenIndex] * 0.299 + source[greenIndex + 1] * 0.587 + source[greenIndex + 2] * 0.114) / 255;
+        const blueLuma = (source[blueIndex] * 0.299 + source[blueIndex + 1] * 0.587 + source[blueIndex + 2] * 0.114) / 255;
+        const red = mappedColor(redLuma, stops);
+        const green = mappedColor(greenLuma, stops);
+        const blue = mappedColor(blueLuma, stops);
+        const baseIndex = (y * width + x) * 4;
+        const originalLuma =
+          (source[baseIndex] * 0.299 + source[baseIndex + 1] * 0.587 + source[baseIndex + 2] * 0.114) / 255;
+        const noise = (random() - 0.5) * grain * 96;
+        const scanNoise = scanlines && random() < 0.002 + intensity * 0.004
+          ? (random() - 0.5) * intensity * 100
+          : 0;
+        const preserve = 1 - colorMix;
+        target[baseIndex] = Math.max(0, Math.min(255, (source[baseIndex] * preserve + red[0] * colorMix + noise + scanNoise) * scanline));
+        target[baseIndex + 1] = Math.max(0, Math.min(255, (source[baseIndex + 1] * preserve + green[1] * colorMix + noise + scanNoise) * scanline));
+        target[baseIndex + 2] = Math.max(0, Math.min(255, (source[baseIndex + 2] * preserve + blue[2] * colorMix + noise + scanNoise) * scanline));
+        target[baseIndex + 3] = 255;
+
+        if (scanlines && originalLuma > 0.93 && y % 4 === 0) {
+          target[baseIndex] = Math.min(255, target[baseIndex] + 30);
+          target[baseIndex + 1] = Math.min(255, target[baseIndex + 1] + 30);
+          target[baseIndex + 2] = Math.min(255, target[baseIndex + 2] + 30);
+        }
+      }
+    }
+    context.putImageData(output, 0, 0);
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      showToast("Choose a JPG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      showToast("That image is over 20 MB. Try a smaller one.");
+      return;
+    }
+
+    const nextUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = nextUrl;
+      const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
+      const width = Math.max(1, Math.round(image.naturalWidth * scale));
+      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      sourceCanvas.width = width;
+      sourceCanvas.height = height;
+      canvas.width = width;
+      canvas.height = height;
+      sourceContext.drawImage(image, 0, 0, width, height);
+      sourcePixels = sourceContext.getImageData(0, 0, width, height);
+      imageName = file.name.replace(/\.[^.]+$/, "") || "chromancer";
+      canvas.hidden = false;
+      document.getElementById("emptyState").hidden = true;
+      document.getElementById("previewStamp").hidden = false;
+      document.getElementById("replaceButton").hidden = false;
+      document.getElementById("imageMeta").textContent = `${width} × ${height} · ${file.name.toUpperCase()}`;
+      document.getElementById("previewStatus").textContent = "SIGNAL LOCKED · EFFECT LIVE";
+      dropZone.classList.add("has-image");
+      document.getElementById("downloadButton").disabled = false;
+      renderSeed = Math.random() * 0xffffffff;
+      requestRender();
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(nextUrl);
+      showToast("Couldn't open that image. Try another file.");
+    };
+    image.src = nextUrl;
+  }
+
+  document.getElementById("chooseButton").addEventListener("click", () => input.click());
+  document.getElementById("replaceButton").addEventListener("click", () => input.click());
+  input.addEventListener("change", (event) => {
+    loadFile(event.currentTarget.files[0]);
+    event.currentTarget.value = "";
+  });
+
+  for (const eventName of ["dragenter", "dragover"]) {
+    dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      dropZone.classList.add("is-dragging");
+    });
+  }
+  for (const eventName of ["dragleave", "drop"]) {
+    dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      if (eventName === "drop" && event.dataTransfer.files[0]) loadFile(event.dataTransfer.files[0]);
+      dropZone.classList.remove("is-dragging");
+    });
+  }
+  document.addEventListener("dragover", (event) => event.preventDefault());
+  document.addEventListener("drop", (event) => event.preventDefault());
+
+  for (const [id, outputId] of [
+    ["intensity", "intensityValue"],
+    ["colorShift", "colorShiftValue"],
+    ["grain", "grainValue"],
+  ]) {
+    const range = document.getElementById(id);
+    updateRange(range, document.getElementById(outputId));
+    range.addEventListener("input", () => {
+      updateRange(range, document.getElementById(outputId));
+      requestRender();
+    });
+  }
+
+  controls.palette.addEventListener("change", () => {
+    updatePaletteSwatches();
+    requestRender();
+  });
+  controls.scanlines.addEventListener("change", () => requestRender());
+  updatePaletteSwatches();
+
+  document.getElementById("randomizeButton").addEventListener("click", () => {
+    const paletteNames = Object.keys(palettes);
+    controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
+    for (const range of [controls.intensity, controls.colorShift, controls.grain]) {
+      range.value = String(18 + Math.floor(Math.random() * 83));
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    controls.scanlines.checked = Math.random() > 0.25;
+    updatePaletteSwatches();
+    requestRender(true);
+    showToast("New frequencies found ✳");
+  });
+
+  document.getElementById("downloadButton").addEventListener("click", () => {
+    if (!sourcePixels) return;
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast("Couldn't export this image. Please try again.");
+        return;
+      }
+      const downloadUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = `${imageName}-chromancer.png`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    }, "image/png");
+  });
+})();
