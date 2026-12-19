@@ -2,8 +2,8 @@
 
 CyberBent is a small, browser-only photo glitch studio. Drop in a JPG, PNG, or
 WEBP, keep its natural colors or choose a neon color recipe, adjust RGB
-separation, horizontal tearing, and signal grain, then download the result as a
-PNG. Photos are processed locally and are never uploaded.
+separation (up to 500), horizontal tearing, and signal grain, then download
+the result as a PNG. Photos are processed locally and are never uploaded.
 
 ## Run locally
 

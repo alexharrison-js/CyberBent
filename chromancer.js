@@ -59,7 +59,11 @@
 
   function updateRange(inputElement, outputElement) {
     outputElement.value = inputElement.value;
-    inputElement.style.setProperty("--range", `${inputElement.value}%`);
+    const progress =
+      ((Number(inputElement.value) - Number(inputElement.min)) /
+        (Number(inputElement.max) - Number(inputElement.min))) *
+      100;
+    inputElement.style.setProperty("--range", `${progress}%`);
   }
 
   function updatePaletteSwatches() {
@@ -265,10 +269,12 @@
   document.getElementById("randomizeButton").addEventListener("click", () => {
     const paletteNames = ["natural", ...Object.keys(palettes)];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
-    for (const range of [controls.glitchAmount, controls.colorShift, controls.grain]) {
+    for (const range of [controls.glitchAmount, controls.grain]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
       range.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    controls.colorShift.value = String(18 + Math.floor(Math.random() * 483));
+    controls.colorShift.dispatchEvent(new Event("input", { bubbles: true }));
     controls.scanlines.checked = Math.random() > 0.25;
     updatePaletteSwatches();
     requestRender(true);
