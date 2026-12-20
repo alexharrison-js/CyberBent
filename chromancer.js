@@ -2,7 +2,7 @@
   "use strict";
 
   const MAX_IMAGE_EDGE = 1800;
-  const MAX_FILE_SIZE = 20 * 1024 * 1024;
+  const MAX_FILE_SIZE = 200 * 1024 * 1024;
   const MAX_VIDEO_DURATION = 120;
   const MAX_VIDEO_EDGE = 640;
   const VIDEO_FRAME_RATE = 12;
