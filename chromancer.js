@@ -79,6 +79,7 @@
   const videoInput = document.getElementById("videoInput");
   const applyVideoButton = document.getElementById("applyVideoButton");
   const videoStatus = document.getElementById("videoStatus");
+  const videoProgress = document.getElementById("videoProgress");
   let sourcePixels = null;
   let imageName = "";
   let imageUrl = null;
@@ -92,6 +93,26 @@
     toast.classList.add("is-visible");
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2600);
+  }
+
+  function setVideoProgress(message, progress = null) {
+    videoStatus.textContent = message;
+    videoProgress.hidden = false;
+    if (progress === null) {
+      videoProgress.removeAttribute("value");
+    } else {
+      videoProgress.value = Math.max(0, Math.min(100, progress));
+    }
+  }
+
+  function waitWithTimeout(promise, milliseconds, message) {
+    let timeout;
+    return Promise.race([
+      promise,
+      new Promise((resolve, reject) => {
+        timeout = window.setTimeout(() => reject(new Error(message)), milliseconds);
+      }),
+    ]).finally(() => window.clearTimeout(timeout));
   }
 
   function updateRange(inputElement, outputElement) {
@@ -421,15 +442,15 @@
     if (!file) return;
     const hasVideoExtension = /\.(mp4|mov|m4v|webm)$/i.test(file.name);
     if (!file.type.startsWith("video/") && !hasVideoExtension) {
-      showToast("Choose a supported video file.");
+      setVideoProgress("Choose a supported video file.");
       return;
     }
     if (file.size > MAX_FILE_SIZE) {
-      showToast("That video is over 20 MB. Try a smaller one.");
+      setVideoProgress("That video is over 20 MB. Try a smaller one.");
       return;
     }
     if (!HTMLCanvasElement.prototype.captureStream || !getVideoRecorderType()) {
-      showToast("This browser can't export filtered video. Try a current Safari or Chrome.");
+      setVideoProgress("This browser can't export filtered video. Try a current Safari or Chrome.");
       return;
     }
 
@@ -452,17 +473,25 @@
     video.playsInline = true;
     video.preload = "metadata";
     applyVideoButton.disabled = true;
-    videoStatus.textContent = "Checking video…";
+    setVideoProgress("Checking video metadata…");
 
     try {
       videoUrl = URL.createObjectURL(file);
       await new Promise((resolve, reject) => {
-        video.addEventListener("loadedmetadata", resolve, { once: true });
-        video.addEventListener(
-          "error",
-          () => reject(new Error("Couldn't open this video in your browser.")),
-          { once: true },
+        const timeout = window.setTimeout(
+          () => reject(new Error("Video metadata took too long to load. Try another video.")),
+          15000,
         );
+        const clearTimeoutAndResolve = () => {
+          window.clearTimeout(timeout);
+          resolve();
+        };
+        const clearTimeoutAndReject = () => {
+          window.clearTimeout(timeout);
+          reject(new Error("Couldn't open this video in your browser."));
+        };
+        video.addEventListener("loadedmetadata", clearTimeoutAndResolve, { once: true });
+        video.addEventListener("error", clearTimeoutAndReject, { once: true });
         video.src = videoUrl;
         video.load();
       });
@@ -500,14 +529,24 @@
 
       const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
       if (AudioContextConstructor) {
+        setVideoProgress("Preparing audio…");
         try {
           audioContext = new AudioContextConstructor();
           const audioSource = audioContext.createMediaElementSource(video);
           const audioDestination = audioContext.createMediaStreamDestination();
           audioSource.connect(audioDestination);
-          await audioContext.resume();
-          const audioTrack = audioDestination.stream.getAudioTracks()[0];
+          await waitWithTimeout(
+            audioContext.resume(),
+            1200,
+            "Audio setup timed out. Continuing without audio…",
+          );
+          const audioTrack =
+            audioContext.state === "running" && audioDestination.stream.getAudioTracks()[0];
           if (audioTrack) stream.addTrack(audioTrack);
+          else {
+            await audioContext.close();
+            audioContext = null;
+          }
         } catch {
           if (audioContext && audioContext.state !== "closed") await audioContext.close();
           audioContext = null;
@@ -538,11 +577,16 @@
       video.currentTime = 0;
       await video.play();
 
-      videoStatus.textContent = `Rendering ${width} × ${height} at up to ${VIDEO_FRAME_RATE} fps…`;
+      setVideoProgress(`Rendering ${width} × ${height} at up to ${VIDEO_FRAME_RATE} fps…`, 0);
       let nextFrameTime = 0;
       let reusableOutput = null;
+      let lastProgress = -1;
       const videoTrack = stream.getVideoTracks()[0];
       await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(
+          () => reject(new Error("Video rendering timed out. Try a shorter or smaller video.")),
+          video.duration * 2000 + 15000,
+        );
         const renderFrame = () => {
           try {
             if (video.currentTime >= nextFrameTime || video.ended) {
@@ -557,15 +601,20 @@
               );
               videoTrack.requestFrame?.();
               nextFrameTime = video.currentTime + 1 / VIDEO_FRAME_RATE;
-              videoStatus.textContent =
-                `Rendering ${Math.min(100, Math.round((video.currentTime / video.duration) * 100))}%`;
+              const progress = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
+              if (progress !== lastProgress) {
+                videoProgress.value = progress;
+                lastProgress = progress;
+              }
             }
             if (video.ended) {
+              window.clearTimeout(timeout);
               resolve();
               return;
             }
             window.requestAnimationFrame(renderFrame);
           } catch (error) {
+            window.clearTimeout(timeout);
             reject(
               new Error(
                 error.name === "SecurityError"
@@ -578,18 +627,23 @@
         window.requestAnimationFrame(renderFrame);
       });
 
+      setVideoProgress("Finishing video export…", 100);
       if (recorder.state === "recording") recorder.stop();
-      const blob = await recordingResult;
+      const blob = await waitWithTimeout(
+        recordingResult,
+        12000,
+        "Video export is taking too long. Try another browser or a shorter clip.",
+      );
       if (!blob.size) throw new Error("The browser couldn't create a video file.");
       const extension = (recorder.mimeType || recorderType).includes("mp4") ? "mp4" : "webm";
       downloadVideo(blob, `${outputBaseName}-cyberbent.${extension}`);
-      videoStatus.textContent = `Done · ${width} × ${height} · saved to your downloads`;
+      setVideoProgress(`Done · ${width} × ${height} · saved to your downloads`, 100);
       showToast("Filtered video created on your device.");
     } catch (error) {
+      videoProgress.hidden = true;
       videoStatus.textContent = error.message;
       showToast(error.message);
       if (recorder?.state === "recording") recorder.stop();
-      if (recordingResult) await recordingResult.catch(() => {});
     } finally {
       video.pause();
       video.removeAttribute("src");

@@ -356,6 +356,8 @@ input[type="range"]:focus-visible { outline: 1px solid var(--pink); outline-offs
 .button-video:disabled { cursor: not-allowed; opacity: .4; }
 .video-export p { margin: 0; color: #e4e3dc; text-align: center; font: 8px "DM Mono", monospace; text-shadow: 0 1px 5px #000, 0 0 2px #000; }
 .video-export #videoStatus:empty { display: none; }
+.video-export progress { width: 100%; height: 7px; accent-color: var(--lime); }
+.video-export progress[hidden] { display: none; }
 .panel-footnote { margin: 9px 0 0; color: #aaa99e; text-align: center; font: 8px "DM Mono", monospace; }
 .panel-footnote span { color: var(--pink); }
 .footer { display: flex; justify-content: space-between; gap: 15px; padding: 23px 0; color: #6f6f66; font-size: 8px; }
