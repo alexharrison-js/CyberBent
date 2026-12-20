@@ -306,8 +306,6 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
         }
 
         const edge = edgeMap ? edgeMap[baseIndex / 4] * edgePunch : 0;
-
-        const edge = edgeMap ? edgeMap[baseIndex / 4] * edgePunch : 0;
         const edgeContrast = 1 + edge * 1.8;
         const edgeInk = edge * 105;
         red = (red - 128) * edgeContrast + 128 - edgeInk;
