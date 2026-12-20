@@ -284,7 +284,7 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
     green *= 0.12;
     blue *= 0.12;
   }
-} else if (!naturalColors) {
+        } else if (!naturalColors) {
           const redLuma = luminanceAt(source, redIndex);
           const greenLuma = luminanceAt(source, greenIndex);
           const blueLuma = luminanceAt(source, blueIndex);
@@ -292,6 +292,20 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
           green = green * 0.18 + mappedColor(greenLuma, stops)[1] * 0.82;
           blue = blue * 0.18 + mappedColor(blueLuma, stops)[2] * 0.82;
         }
+
+        if (!isPsychedelicWrap && wrap > 0) {
+          const freq = 1 + wrap * 4.5;
+          const applyWrap = (v) => {
+            const n = v / 255;
+            const wave = (Math.sin(n * Math.PI * freq) * 0.5 + 0.5) * 255;
+            return v * (1 - wrap * 0.75) + wave * (wrap * 0.75);
+          };
+          red = applyWrap(red);
+          green = applyWrap(green);
+          blue = applyWrap(blue);
+        }
+
+        const edge = edgeMap ? edgeMap[baseIndex / 4] * edgePunch : 0;
 
         const edge = edgeMap ? edgeMap[baseIndex / 4] * edgePunch : 0;
         const edgeContrast = 1 + edge * 1.8;
@@ -313,17 +327,7 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
         target[baseIndex + 3] = source[baseIndex + 3];
       }
     }
-    if (!isPsychedelicWrap && wrap > 0) {
-  const freq = 1 + wrap * 4.5;
-  const applyWrap = (v) => {
-    const n = v / 255;
-    const wave = (Math.sin(n * Math.PI * freq) * 0.5 + 0.5) * 255;
-    return v * (1 - wrap * 0.75) + wave * (wrap * 0.75);
-  };
-  red = applyWrap(red);
-  green = applyWrap(green);
-  blue = applyWrap(blue);
-}
+    
     context.putImageData(output, 0, 0);
   }
 
