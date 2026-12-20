@@ -5,7 +5,7 @@
   const MAX_FILE_SIZE = 200 * 1024 * 1024;
   const MAX_VIDEO_DURATION = 120;
   const MAX_VIDEO_EDGE = 640;
-  const VIDEO_FRAME_RATE = 12;
+  const VIDEO_FRAME_RATE = 30;
 
   const palettes = {
     pink: [
@@ -707,10 +707,10 @@
       }
 
       recorder = new MediaRecorder(stream, {
-        mimeType: recorderType,
-        videoBitsPerSecond: 900000,
-        audioBitsPerSecond: 64000,
-      });
+  mimeType: recorderType,
+  videoBitsPerSecond: 2500000, // raised from 900000 for 30fps clarity
+  audioBitsPerSecond: 128000,
+});
       const chunks = [];
       recordingResult = new Promise((resolve, reject) => {
         recorder.addEventListener("dataavailable", (event) => {
