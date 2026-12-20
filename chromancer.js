@@ -399,6 +399,15 @@
     showToast("New frequencies found ✳");
   });
 
+  function downloadPng(blob, filename) {
+    const downloadUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = filename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  }
+
   document.getElementById("downloadButton").addEventListener("click", () => {
     if (!sourcePixels) return;
     canvas.toBlob((blob) => {
@@ -406,12 +415,19 @@
         showToast("Couldn't export this image. Please try again.");
         return;
       }
-      const downloadUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = `${imageName}-cyberbent.png`;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      const filename = `${imageName}-cyberbent.png`;
+      const file = new File([blob], filename, { type: "image/png" });
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        showToast("Choose Save Image in the share sheet to add it to Photos.");
+        navigator.share({ files: [file], title: filename }).catch((error) => {
+          if (error.name !== "AbortError") {
+            showToast("Couldn't share the image. Starting a PNG download instead.");
+            downloadPng(blob, filename);
+          }
+        });
+        return;
+      }
+      downloadPng(blob, filename);
     }, "image/png");
   });
 })();
