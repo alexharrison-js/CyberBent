@@ -3,6 +3,9 @@
 
   const MAX_IMAGE_EDGE = 1800;
   const MAX_FILE_SIZE = 20 * 1024 * 1024;
+  const MAX_VIDEO_DURATION = 10;
+  const MAX_VIDEO_EDGE = 640;
+  const VIDEO_FRAME_RATE = 12;
   const palettes = {
     pink: [
       [15, 5, 48],
@@ -63,16 +66,19 @@
   const controlsToggle = document.getElementById("controlsToggle");
   const sourceCanvas = document.createElement("canvas");
   const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
-const controls = {
-  palette: document.getElementById("paletteSelect"),
-  glitchAmount: document.getElementById("glitchAmount"),
-  edgeAmount: document.getElementById("edgeAmount"),
-  colorShift: document.getElementById("colorShift"),
-  wrapAmount: document.getElementById("wrapAmount"),
-  grain: document.getElementById("grain"),
-  negativeColors: document.getElementById("negativeColors"),
-  scanlines: document.getElementById("scanlines"),
-};
+  const controls = {
+    palette: document.getElementById("paletteSelect"),
+    glitchAmount: document.getElementById("glitchAmount"),
+    edgeAmount: document.getElementById("edgeAmount"),
+    colorShift: document.getElementById("colorShift"),
+    wrapAmount: document.getElementById("wrapAmount"),
+    grain: document.getElementById("grain"),
+    negativeColors: document.getElementById("negativeColors"),
+    scanlines: document.getElementById("scanlines"),
+  };
+  const videoInput = document.getElementById("videoInput");
+  const applyVideoButton = document.getElementById("applyVideoButton");
+  const videoStatus = document.getElementById("videoStatus");
   let sourcePixels = null;
   let imageName = "";
   let imageUrl = null;
@@ -155,19 +161,37 @@ const controls = {
     return Math.max(0, Math.min(255, value));
   }
 
-  function renderImage() {
-    const { width, height, data: source } = sourcePixels;
-    const output = context.createImageData(width, height);
+  function getEffectSettings() {
+    return {
+      palette: controls.palette.value,
+      glitch: Number(controls.glitchAmount.value) / 100,
+      edgePunch: Number(controls.edgeAmount.value) / 100,
+      separation: Number(controls.colorShift.value) / 100,
+      wrap: Number(controls.wrapAmount.value) / 100,
+      grain: Number(controls.grain.value) / 100,
+      negativeColors: controls.negativeColors.checked,
+      scanlines: controls.scanlines.checked,
+    };
+  }
+
+  function renderImage(
+    targetContext = context,
+    pixels = sourcePixels,
+    settings = getEffectSettings(),
+    seed = renderSeed,
+    reusableOutput = null,
+  ) {
+    const { width, height, data: source } = pixels;
+    const output =
+      reusableOutput?.width === width && reusableOutput?.height === height
+        ? reusableOutput
+        : targetContext.createImageData(width, height);
     const target = output.data;
-    const glitch = Number(controls.glitchAmount.value) / 100;
-    const edgePunch = Number(controls.edgeAmount.value) / 100;
-    const separation = Number(controls.colorShift.value) / 100;
-    const wrap = Number(controls.wrapAmount.value) / 100;
-const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
-    const grain = Number(controls.grain.value) / 100;
-    const stops = palettes[controls.palette.value];
-    const splitColors = channelSplits[controls.palette.value];
-    const naturalColors = controls.palette.value === "natural";
+    const { glitch, edgePunch, separation, wrap, grain, negativeColors, scanlines } = settings;
+    const isPsychedelicWrap = settings.palette === "psychedelic-wrap";
+    const stops = palettes[settings.palette];
+    const splitColors = channelSplits[settings.palette];
+    const naturalColors = settings.palette === "natural";
     let edgeMap = null;
     if (edgePunch > 0) {
       const pixelCount = width * height;
@@ -191,7 +215,7 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
         }
       }
     }
-    const random = randomGenerator(renderSeed);
+    const random = randomGenerator(seed);
     const rowOffsets = new Int16Array(height);
     const rowStarts = new Uint16Array(height);
     const rowEnds = new Uint16Array(height);
@@ -217,9 +241,6 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
     }
 
     const channelOffset = Math.round(separation * Math.min(42, width * 0.035));
-    const scanlines = controls.scanlines.checked;
-    const negativeColors = controls.negativeColors.checked;
-
     for (let y = 0; y < height; y++) {
       const scanline = scanlines && y % 4 === 0 ? 0.95 : 1;
       for (let x = 0; x < width; x++) {
@@ -325,8 +346,9 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
         target[baseIndex + 3] = source[baseIndex + 3];
       }
     }
-    
-    context.putImageData(output, 0, 0);
+
+    targetContext.putImageData(output, 0, 0);
+    return output;
   }
 
   function loadFile(file) {
@@ -363,6 +385,7 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
       document.getElementById("previewStatus").textContent = "SIGNAL LOCKED · EFFECT LIVE";
       dropZone.classList.add("has-image");
       document.getElementById("downloadButton").disabled = false;
+      applyVideoButton.disabled = false;
       controlsToggle.hidden = false;
       setControlsVisible(true);
       renderSeed = Math.random() * 0xffffffff;
@@ -375,8 +398,227 @@ const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
     image.src = nextUrl;
   }
 
+  function getVideoRecorderType() {
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    return [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ].find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  }
+
+  function downloadVideo(blob, filename) {
+    const downloadUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = filename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+  }
+
+  async function processVideoFile(file) {
+    if (!file) return;
+    const hasVideoExtension = /\.(mp4|mov|m4v|webm)$/i.test(file.name);
+    if (!file.type.startsWith("video/") && !hasVideoExtension) {
+      showToast("Choose a supported video file.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      showToast("That video is over 20 MB. Try a smaller one.");
+      return;
+    }
+    if (!HTMLCanvasElement.prototype.captureStream || !getVideoRecorderType()) {
+      showToast("This browser can't export filtered video. Try a current Safari or Chrome.");
+      return;
+    }
+
+    let videoUrl = null;
+    let audioContext = null;
+    let stream = null;
+    let recorder = null;
+    let recordingResult = null;
+    const video = document.createElement("video");
+    const outputBaseName = file.name.replace(/\.[^.]+$/, "") || "video";
+    const disabledControls = [
+      ...Object.values(controls),
+      document.getElementById("randomizeButton"),
+      document.getElementById("downloadButton"),
+    ];
+    const originalDisabledStates = disabledControls.map((control) => control.disabled);
+    disabledControls.forEach((control) => {
+      control.disabled = true;
+    });
+    video.playsInline = true;
+    video.preload = "metadata";
+    applyVideoButton.disabled = true;
+    videoStatus.textContent = "Checking video…";
+
+    try {
+      videoUrl = URL.createObjectURL(file);
+      await new Promise((resolve, reject) => {
+        video.addEventListener("loadedmetadata", resolve, { once: true });
+        video.addEventListener(
+          "error",
+          () => reject(new Error("Couldn't open this video in your browser.")),
+          { once: true },
+        );
+        video.src = videoUrl;
+        video.load();
+      });
+
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        throw new Error("This video has no readable duration.");
+      }
+      if (video.duration > MAX_VIDEO_DURATION) {
+        throw new Error(`Choose a video that is ${MAX_VIDEO_DURATION} seconds or shorter.`);
+      }
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error("This video has no readable picture frames.");
+      }
+
+      const recorderType = getVideoRecorderType();
+      if (!recorderType) {
+        throw new Error("This browser can't export filtered video. Try a current Safari or Chrome.");
+      }
+      const scale = Math.min(
+        1,
+        MAX_VIDEO_EDGE / video.videoWidth,
+        MAX_VIDEO_EDGE / video.videoHeight,
+      );
+      const width = Math.max(2, Math.floor((video.videoWidth * scale) / 2) * 2);
+      const height = Math.max(2, Math.floor((video.videoHeight * scale) / 2) * 2);
+      const inputCanvas = document.createElement("canvas");
+      const inputContext = inputCanvas.getContext("2d", { willReadFrequently: true });
+      const outputCanvas = document.createElement("canvas");
+      const outputContext = outputCanvas.getContext("2d", { willReadFrequently: true });
+      inputCanvas.width = outputCanvas.width = width;
+      inputCanvas.height = outputCanvas.height = height;
+      const settings = getEffectSettings();
+      const videoSeed = renderSeed;
+      stream = outputCanvas.captureStream(VIDEO_FRAME_RATE);
+
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextConstructor) {
+        try {
+          audioContext = new AudioContextConstructor();
+          const audioSource = audioContext.createMediaElementSource(video);
+          const audioDestination = audioContext.createMediaStreamDestination();
+          audioSource.connect(audioDestination);
+          await audioContext.resume();
+          const audioTrack = audioDestination.stream.getAudioTracks()[0];
+          if (audioTrack) stream.addTrack(audioTrack);
+        } catch {
+          if (audioContext && audioContext.state !== "closed") await audioContext.close();
+          audioContext = null;
+        }
+      }
+
+      recorder = new MediaRecorder(stream, {
+        mimeType: recorderType,
+        videoBitsPerSecond: 900000,
+        audioBitsPerSecond: 64000,
+      });
+      const chunks = [];
+      recordingResult = new Promise((resolve, reject) => {
+        recorder.addEventListener("dataavailable", (event) => {
+          if (event.data.size) chunks.push(event.data);
+        });
+        recorder.addEventListener("error", () => reject(new Error("Video recording failed.")), {
+          once: true,
+        });
+        recorder.addEventListener(
+          "stop",
+          () => resolve(new Blob(chunks, { type: recorder.mimeType || recorderType })),
+          { once: true },
+        );
+      });
+      recordingResult.catch(() => {});
+      recorder.start(250);
+      video.currentTime = 0;
+      await video.play();
+
+      videoStatus.textContent = `Rendering ${width} × ${height} at up to ${VIDEO_FRAME_RATE} fps…`;
+      let nextFrameTime = 0;
+      let reusableOutput = null;
+      const videoTrack = stream.getVideoTracks()[0];
+      await new Promise((resolve, reject) => {
+        const renderFrame = () => {
+          try {
+            if (video.currentTime >= nextFrameTime || video.ended) {
+              inputContext.drawImage(video, 0, 0, width, height);
+              const pixels = inputContext.getImageData(0, 0, width, height);
+              reusableOutput = renderImage(
+                outputContext,
+                pixels,
+                settings,
+                videoSeed,
+                reusableOutput,
+              );
+              videoTrack.requestFrame?.();
+              nextFrameTime = video.currentTime + 1 / VIDEO_FRAME_RATE;
+              videoStatus.textContent =
+                `Rendering ${Math.min(100, Math.round((video.currentTime / video.duration) * 100))}%`;
+            }
+            if (video.ended) {
+              resolve();
+              return;
+            }
+            window.requestAnimationFrame(renderFrame);
+          } catch (error) {
+            reject(
+              new Error(
+                error.name === "SecurityError"
+                  ? "The browser blocked access to this video. Try another local video file."
+                  : "Couldn't render a video frame. Try a smaller video.",
+              ),
+            );
+          }
+        };
+        window.requestAnimationFrame(renderFrame);
+      });
+
+      if (recorder.state === "recording") recorder.stop();
+      const blob = await recordingResult;
+      if (!blob.size) throw new Error("The browser couldn't create a video file.");
+      const extension = (recorder.mimeType || recorderType).includes("mp4") ? "mp4" : "webm";
+      downloadVideo(blob, `${outputBaseName}-cyberbent.${extension}`);
+      videoStatus.textContent = `Done · ${width} × ${height} · saved to your downloads`;
+      showToast("Filtered video created on your device.");
+    } catch (error) {
+      videoStatus.textContent = error.message;
+      showToast(error.message);
+      if (recorder?.state === "recording") recorder.stop();
+      if (recordingResult) await recordingResult.catch(() => {});
+    } finally {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      if (audioContext && audioContext.state !== "closed") await audioContext.close();
+      disabledControls.forEach((control, index) => {
+        control.disabled = originalDisabledStates[index];
+      });
+      applyVideoButton.disabled = !sourcePixels;
+    }
+  }
+
   document.getElementById("chooseButton").addEventListener("click", () => input.click());
   document.getElementById("replaceButton").addEventListener("click", () => input.click());
+  applyVideoButton.addEventListener("click", () => {
+    if (!sourcePixels) return;
+    if (!HTMLCanvasElement.prototype.captureStream || !getVideoRecorderType()) {
+      showToast("This browser can't export filtered video. Try a current Safari or Chrome.");
+      return;
+    }
+    videoInput.click();
+  });
+  videoInput.addEventListener("change", (event) => {
+    const file = event.currentTarget.files[0];
+    event.currentTarget.value = "";
+    processVideoFile(file);
+  });
   controlsToggle.addEventListener("click", () => {
     setControlsVisible(controlPanel.hidden);
   });

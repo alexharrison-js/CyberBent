@@ -27,7 +27,7 @@
             <p class="eyebrow"><span class="live-dot"></span> A little beautiful damage</p>
             <h1>get (cyber)<span>BENT</span></h1>
           </div>
-          <div class="intro-note"><span>01</span> YOUR PHOTO NEVER LEAVES YOUR DEVICE</div>
+          <div class="intro-note"><span>01</span> MEDIA PROCESSED LOCALLY IN YOUR BROWSER</div>
         </section>
 
         <section class="studio" aria-label="Photo glitch studio">
@@ -60,6 +60,12 @@
                 id="fileInput"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
+                hidden
+              />
+              <input
+                id="videoInput"
+                type="file"
+                accept="video/mp4,video/quicktime,video/webm,video/x-m4v"
                 hidden
               />
               <div class="preview-stamp" id="previewStamp" hidden>CHROMATIC<br />INTERFERENCE</div>
@@ -171,6 +177,13 @@
                   <button class="button button-export" id="downloadButton" type="button" disabled>
                     Save / Share PNG <span aria-hidden="true">↓</span>
                   </button>
+                </div>
+                <div class="video-export">
+                  <button class="button button-video" id="applyVideoButton" type="button" disabled>
+                    Apply filter to video <span aria-hidden="true">▶</span>
+                  </button>
+                  <p>Up to 10 seconds / 20 MB · reduced resolution · audio where supported</p>
+                  <p id="videoStatus" role="status" aria-live="polite"></p>
                 </div>
                 <p class="panel-footnote"><span>✳</span> Every roll is different. Make another.</p>
               </aside>
