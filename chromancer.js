@@ -63,15 +63,16 @@
   const controlsToggle = document.getElementById("controlsToggle");
   const sourceCanvas = document.createElement("canvas");
   const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
-  const controls = {
-    palette: document.getElementById("paletteSelect"),
-    glitchAmount: document.getElementById("glitchAmount"),
-    edgeAmount: document.getElementById("edgeAmount"),
-    colorShift: document.getElementById("colorShift"),
-    grain: document.getElementById("grain"),
-    negativeColors: document.getElementById("negativeColors"),
-    scanlines: document.getElementById("scanlines"),
-  };
+const controls = {
+  palette: document.getElementById("paletteSelect"),
+  glitchAmount: document.getElementById("glitchAmount"),
+  edgeAmount: document.getElementById("edgeAmount"),
+  colorShift: document.getElementById("colorShift"),
+  wrapAmount: document.getElementById("wrapAmount"),
+  grain: document.getElementById("grain"),
+  negativeColors: document.getElementById("negativeColors"),
+  scanlines: document.getElementById("scanlines"),
+};
   let sourcePixels = null;
   let imageName = "";
   let imageUrl = null;
@@ -161,6 +162,8 @@
     const glitch = Number(controls.glitchAmount.value) / 100;
     const edgePunch = Number(controls.edgeAmount.value) / 100;
     const separation = Number(controls.colorShift.value) / 100;
+    const wrap = Number(controls.wrapAmount.value) / 100;
+const isPsychedelicWrap = controls.palette.value === "psychedelic-wrap";
     const grain = Number(controls.grain.value) / 100;
     const stops = palettes[controls.palette.value];
     const splitColors = channelSplits[controls.palette.value];
@@ -252,7 +255,36 @@
               greenLuma * splitColors[1][2] +
               blueLuma * splitColors[2][2]) *
             0.82;
-        } else if (!naturalColors) {
+} else if (isPsychedelicWrap) {
+  const redLuma = luminanceAt(source, redIndex);
+  const greenLuma = luminanceAt(source, greenIndex);
+  const blueLuma = luminanceAt(source, blueIndex);
+  const cycles = 1.5 + wrap * 5.5; // Controls how many rainbow rings appear
+
+  // Phase-shifted sine waves create the concentric rainbow bands
+  red = (Math.sin(redLuma * Math.PI * cycles * 1.12 + 0.4) * 0.5 + 0.5) * 255;
+  green = (Math.sin(greenLuma * Math.PI * cycles * 1.38 + 2.1) * 0.5 + 0.5) * 255;
+  blue = (Math.sin(blueLuma * Math.PI * cycles * 0.94 + 4.2) * 0.5 + 0.5) * 255;
+
+  // Hard contrast push + acid-green shadow bleeding like the reference
+  const boost = 1.45 + wrap * 1.3;
+  red = clampByte((red - 128) * boost + 128);
+  green = clampByte((green - 128) * boost + 128);
+  blue = clampByte((blue - 128) * boost + 128);
+
+  const avgLuma = (redLuma + greenLuma + blueLuma) / 3;
+  if (avgLuma < 0.22 && avgLuma > 0.08) {
+    // Crushed dark-midtone band pops into neon green
+    green = Math.min(255, green + 185);
+    red *= 0.25;
+    blue *= 0.25;
+  } else if (avgLuma <= 0.08) {
+    // Deepest shadows stay pitch black
+    red *= 0.12;
+    green *= 0.12;
+    blue *= 0.12;
+  }
+} else if (!naturalColors) {
           const redLuma = luminanceAt(source, redIndex);
           const greenLuma = luminanceAt(source, greenIndex);
           const blueLuma = luminanceAt(source, blueIndex);
@@ -281,6 +313,17 @@
         target[baseIndex + 3] = source[baseIndex + 3];
       }
     }
+    if (!isPsychedelicWrap && wrap > 0) {
+  const freq = 1 + wrap * 4.5;
+  const applyWrap = (v) => {
+    const n = v / 255;
+    const wave = (Math.sin(n * Math.PI * freq) * 0.5 + 0.5) * 255;
+    return v * (1 - wrap * 0.75) + wave * (wrap * 0.75);
+  };
+  red = applyWrap(red);
+  green = applyWrap(green);
+  blue = applyWrap(blue);
+}
     context.putImageData(output, 0, 0);
   }
 
@@ -357,11 +400,12 @@
   document.addEventListener("drop", (event) => event.preventDefault());
 
   for (const [id, outputId] of [
-    ["glitchAmount", "glitchValue"],
-    ["edgeAmount", "edgeValue"],
-    ["colorShift", "colorShiftValue"],
-    ["grain", "grainValue"],
-  ]) {
+  ["glitchAmount", "glitchValue"],
+  ["edgeAmount", "edgeValue"],
+  ["colorShift", "colorShiftValue"],
+  ["wrapAmount", "wrapValue"],
+  ["grain", "grainValue"],
+]) {
     const range = document.getElementById(id);
     updateRange(range, document.getElementById(outputId));
     range.addEventListener("input", () => {
@@ -379,13 +423,14 @@
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
-    const paletteNames = [
-      "natural",
-      ...Object.keys(channelSplits),
-      ...Object.keys(palettes),
-    ];
+const paletteNames = [
+  "natural",
+  "psychedelic-wrap",
+  ...Object.keys(channelSplits),
+  ...Object.keys(palettes),
+];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
-    for (const range of [controls.glitchAmount, controls.edgeAmount, controls.grain]) {
+for (const range of [controls.glitchAmount, controls.edgeAmount, controls.wrapAmount, controls.grain]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
       range.dispatchEvent(new Event("input", { bubbles: true }));
     }
