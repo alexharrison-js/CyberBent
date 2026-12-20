@@ -3,7 +3,7 @@
 
   const MAX_IMAGE_EDGE = 1800;
   const MAX_FILE_SIZE = 20 * 1024 * 1024;
-  const MAX_VIDEO_DURATION = 10;
+  const MAX_VIDEO_DURATION = 120;
   const MAX_VIDEO_EDGE = 640;
   const VIDEO_FRAME_RATE = 12;
   const palettes = {
@@ -526,7 +526,7 @@
       await new Promise((resolve, reject) => {
         const timeout = window.setTimeout(
           () => reject(new Error("Video metadata took too long to load. Try another video.")),
-          15000,
+          45000,
         );
         const clearTimeoutAndResolve = () => {
           window.clearTimeout(timeout);
