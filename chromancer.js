@@ -6,6 +6,7 @@
   const MAX_VIDEO_DURATION = 120;
   const MAX_VIDEO_EDGE = 640;
   const VIDEO_FRAME_RATE = 12;
+
   const palettes = {
     pink: [
       [15, 5, 48],
@@ -40,7 +41,32 @@
       [199, 255, 0],
       [255, 250, 229],
     ],
+    "celestial-prism": [
+      [28, 32, 58],
+      [88, 62, 128],
+      [212, 115, 198],
+      [255, 165, 140],
+      [145, 230, 255],
+      [255, 245, 230],
+    ],
+    "liquid-chrome": [
+      [18, 20, 32],
+      [65, 78, 110],
+      [175, 140, 210],
+      [245, 190, 220],
+      [190, 250, 255],
+      [255, 255, 255],
+    ],
+    "aurora-dream": [
+      [15, 18, 42],
+      [55, 110, 180],
+      [120, 225, 210],
+      [250, 160, 220],
+      [255, 230, 170],
+      [255, 255, 255],
+    ],
   };
+
   const channelSplits = {
     "neon-split": [
       [255, 24, 164],
@@ -58,6 +84,7 @@
       [0, 205, 255],
     ],
   };
+
   const input = document.getElementById("fileInput");
   const canvas = document.getElementById("previewCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -66,6 +93,7 @@
   const controlsToggle = document.getElementById("controlsToggle");
   const sourceCanvas = document.createElement("canvas");
   const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
+
   const controls = {
     palette: document.getElementById("paletteSelect"),
     glitchAmount: document.getElementById("glitchAmount"),
@@ -75,7 +103,12 @@
     grain: document.getElementById("grain"),
     negativeColors: document.getElementById("negativeColors"),
     scanlines: document.getElementById("scanlines"),
+    prismAmount: document.getElementById("prismAmount"),
+    sparkleAmount: document.getElementById("sparkleAmount"),
+    pillarAmount: document.getElementById("pillarAmount"),
+    chromeLiquid: document.getElementById("chromeLiquid"),
   };
+
   const videoInput = document.getElementById("videoInput");
   const applyVideoButton = document.getElementById("applyVideoButton");
   const videoStatus = document.getElementById("videoStatus");
@@ -192,6 +225,10 @@
       grain: Number(controls.grain.value) / 100,
       negativeColors: controls.negativeColors.checked,
       scanlines: controls.scanlines.checked,
+      prism: Number(controls.prismAmount.value) / 100,
+      sparkle: Number(controls.sparkleAmount.value) / 100,
+      pillar: Number(controls.pillarAmount.value) / 100,
+      chromeLiquid: controls.chromeLiquid.checked,
     };
   }
 
@@ -208,19 +245,29 @@
         ? reusableOutput
         : targetContext.createImageData(width, height);
     const target = output.data;
-    const { glitch, edgePunch, separation, wrap, grain, negativeColors, scanlines } = settings;
+    const {
+      glitch, edgePunch, separation, wrap, grain,
+      negativeColors, scanlines, prism, sparkle, pillar, chromeLiquid
+    } = settings;
+
     const isPsychedelicWrap = settings.palette === "psychedelic-wrap";
+    const isCelestial = ["celestial-prism", "liquid-chrome", "aurora-dream"].includes(settings.palette);
     const stops = palettes[settings.palette];
     const splitColors = channelSplits[settings.palette];
     const naturalColors = settings.palette === "natural";
+
+    const pixelCount = width * height;
+    const luma = new Float32Array(pixelCount);
     let edgeMap = null;
-    if (edgePunch > 0) {
-      const pixelCount = width * height;
-      const luma = new Float32Array(pixelCount);
-      edgeMap = new Float32Array(pixelCount);
-      for (let index = 0; index < pixelCount; index++) {
-        luma[index] = luminanceAt(source, index * 4);
+
+    if (edgePunch > 0 || (isCelestial && (sparkle > 0 || pillar > 0))) {
+      for (let i = 0; i < pixelCount; i++) {
+        luma[i] = luminanceAt(source, i * 4);
       }
+    }
+
+    if (edgePunch > 0) {
+      edgeMap = new Float32Array(pixelCount);
       for (let y = 0; y < height; y++) {
         const row = y * width;
         const above = Math.max(0, y - 1) * width;
@@ -236,6 +283,38 @@
         }
       }
     }
+
+    // Vertical Light Pillar bloom map
+    let pillarMap = null;
+    if (isCelestial && pillar > 0) {
+      pillarMap = new Float32Array(pixelCount);
+      const radiusX = Math.max(2, Math.round(width * 0.015));
+      const colBrightness = new Float32Array(width);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const l = luma[y * width + x];
+          if (l > 0.55) colBrightness[x] += (l - 0.55) * (l - 0.55);
+        }
+      }
+      for (let x = 0; x < width; x++) {
+        let acc = 0;
+        for (let dx = -radiusX; dx <= radiusX; dx++) {
+          const cx = Math.max(0, Math.min(width - 1, x + dx));
+          acc += colBrightness[cx];
+        }
+        colBrightness[x] = acc / (radiusX * 2 + 1);
+      }
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const localSpark = luma[y * width + x] > 0.65 ? 1 : 0;
+          pillarMap[y * width + x] = Math.min(
+            1.5,
+            (colBrightness[x] * 0.35 + localSpark * 0.15) * pillar
+          );
+        }
+      }
+    }
+
     const random = randomGenerator(seed);
     const rowOffsets = new Int16Array(height);
     const rowStarts = new Uint16Array(height);
@@ -250,9 +329,7 @@
       const end = shouldTear
         ? Math.min(width, start + Math.max(8, Math.round(width * (0.1 + random() * 0.72))))
         : width;
-      const offset = shouldTear
-        ? Math.round((random() * 2 - 1) * maxSliceOffset)
-        : 0;
+      const offset = shouldTear ? Math.round((random() * 2 - 1) * maxSliceOffset) : 0;
       for (let row = y; row < Math.min(height, y + sliceHeight); row++) {
         rowOffsets[row] = offset;
         rowStarts[row] = start;
@@ -262,6 +339,7 @@
     }
 
     const channelOffset = Math.round(separation * Math.min(42, width * 0.035));
+
     for (let y = 0; y < height; y++) {
       const scanline = scanlines && y % 4 === 0 ? 0.95 : 1;
       for (let x = 0; x < width; x++) {
@@ -278,54 +356,84 @@
         let green = source[greenIndex + 1];
         let blue = source[blueIndex + 2];
 
-        if (splitColors) {
+        if (isCelestial) {
+          const rLuma = luminanceAt(source, redIndex);
+          const gLuma = luminanceAt(source, greenIndex);
+          const bLuma = luminanceAt(source, blueIndex);
+          const avg = (rLuma + gLuma + bLuma) / 3;
+
+          const pal = mappedColor(avg, stops);
+          red = red * 0.22 + pal[0] * 0.78;
+          green = green * 0.22 + pal[1] * 0.78;
+          blue = blue * 0.22 + pal[2] * 0.78;
+
+          if (prism > 0) {
+            const wavePhase = (avg * 6 + (x / width) * 3 + (y / height) * 2) * Math.PI;
+            red += Math.sin(wavePhase) * 28 * prism;
+            green += Math.sin(wavePhase + 2.094) * 28 * prism;
+            blue += Math.sin(wavePhase + 4.188) * 28 * prism;
+          }
+
+          if (chromeLiquid) {
+            const lift = (v) => {
+              const n = v / 255;
+              return (n < 0.5 ? 2 * n * n : 1 - Math.pow(-2 * n + 2, 2) / 2) * 255;
+            };
+            red = red * 0.65 + lift(red) * 0.35;
+            green = green * 0.65 + lift(green) * 0.35;
+            blue = blue * 0.65 + lift(blue) * 0.35;
+          }
+
+          if (pillarMap) {
+            const p = pillarMap[y * width + x];
+            if (p > 0.02) {
+              const hue = (x * 0.05 + y * 0.01) % 1;
+              red += p * (140 + Math.sin(hue * 6.28) * 60);
+              green += p * (140 + Math.sin(hue * 6.28 + 2.1) * 60);
+              blue += p * (160 + Math.sin(hue * 6.28 + 4.2) * 50);
+            }
+          }
+
+          if (sparkle > 0) {
+            const localLuma = luma[y * width + x] || avg;
+            const glintChance = random() < 0.008 + sparkle * 0.035;
+            if (glintChance && localLuma > 0.35) {
+              const intensity = (localLuma - 0.35) * 2.2 * sparkle;
+              const starColor = random() > 0.5 ? [255, 240, 255] : [200, 245, 255];
+              red = red + (starColor[0] - red) * Math.min(1, intensity * 0.9) + intensity * 45;
+              green = green + (starColor[1] - green) * Math.min(1, intensity * 0.9) + intensity * 45;
+              blue = blue + (starColor[2] - blue) * Math.min(1, intensity * 0.9) + intensity * 55;
+            }
+          }
+        } else if (splitColors) {
           const redLuma = luminanceAt(source, redIndex);
           const greenLuma = luminanceAt(source, greenIndex);
           const blueLuma = luminanceAt(source, blueIndex);
-          red =
-            (redLuma * splitColors[0][0] +
-              greenLuma * splitColors[1][0] +
-              blueLuma * splitColors[2][0]) *
-            0.82;
-          green =
-            (redLuma * splitColors[0][1] +
-              greenLuma * splitColors[1][1] +
-              blueLuma * splitColors[2][1]) *
-            0.82;
-          blue =
-            (redLuma * splitColors[0][2] +
-              greenLuma * splitColors[1][2] +
-              blueLuma * splitColors[2][2]) *
-            0.82;
-} else if (isPsychedelicWrap) {
-  const redLuma = luminanceAt(source, redIndex);
-  const greenLuma = luminanceAt(source, greenIndex);
-  const blueLuma = luminanceAt(source, blueIndex);
-  const cycles = 1.5 + wrap * 5.5; // Controls how many rainbow rings appear
-
-  // Phase-shifted sine waves create the concentric rainbow bands
-  red = (Math.sin(redLuma * Math.PI * cycles * 1.12 + 0.4) * 0.5 + 0.5) * 255;
-  green = (Math.sin(greenLuma * Math.PI * cycles * 1.38 + 2.1) * 0.5 + 0.5) * 255;
-  blue = (Math.sin(blueLuma * Math.PI * cycles * 0.94 + 4.2) * 0.5 + 0.5) * 255;
-
-  // Hard contrast push + acid-green shadow bleeding like the reference
-  const boost = 1.45 + wrap * 1.3;
-  red = clampByte((red - 128) * boost + 128);
-  green = clampByte((green - 128) * boost + 128);
-  blue = clampByte((blue - 128) * boost + 128);
-
-  const avgLuma = (redLuma + greenLuma + blueLuma) / 3;
-  if (avgLuma < 0.22 && avgLuma > 0.08) {
-    // Crushed dark-midtone band pops into neon green
-    green = Math.min(255, green + 185);
-    red *= 0.25;
-    blue *= 0.25;
-  } else if (avgLuma <= 0.08) {
-    // Deepest shadows stay pitch black
-    red *= 0.12;
-    green *= 0.12;
-    blue *= 0.12;
-  }
+          red = (redLuma * splitColors[0][0] + greenLuma * splitColors[1][0] + blueLuma * splitColors[2][0]) * 0.82;
+          green = (redLuma * splitColors[0][1] + greenLuma * splitColors[1][1] + blueLuma * splitColors[2][1]) * 0.82;
+          blue = (redLuma * splitColors[0][2] + greenLuma * splitColors[1][2] + blueLuma * splitColors[2][2]) * 0.82;
+        } else if (isPsychedelicWrap) {
+          const redLuma = luminanceAt(source, redIndex);
+          const greenLuma = luminanceAt(source, greenIndex);
+          const blueLuma = luminanceAt(source, blueIndex);
+          const cycles = 1.5 + wrap * 5.5;
+          red = (Math.sin(redLuma * Math.PI * cycles * 1.12 + 0.4) * 0.5 + 0.5) * 255;
+          green = (Math.sin(greenLuma * Math.PI * cycles * 1.38 + 2.1) * 0.5 + 0.5) * 255;
+          blue = (Math.sin(blueLuma * Math.PI * cycles * 0.94 + 4.2) * 0.5 + 0.5) * 255;
+          const boost = 1.45 + wrap * 1.3;
+          red = clampByte((red - 128) * boost + 128);
+          green = clampByte((green - 128) * boost + 128);
+          blue = clampByte((blue - 128) * boost + 128);
+          const avgLuma = (redLuma + greenLuma + blueLuma) / 3;
+          if (avgLuma < 0.22 && avgLuma > 0.08) {
+            green = Math.min(255, green + 185);
+            red *= 0.25;
+            blue *= 0.25;
+          } else if (avgLuma <= 0.08) {
+            red *= 0.12;
+            green *= 0.12;
+            blue *= 0.12;
+          }
         } else if (!naturalColors) {
           const redLuma = luminanceAt(source, redIndex);
           const greenLuma = luminanceAt(source, greenIndex);
@@ -335,7 +443,7 @@
           blue = blue * 0.18 + mappedColor(blueLuma, stops)[2] * 0.82;
         }
 
-        if (!isPsychedelicWrap && wrap > 0) {
+        if (!isPsychedelicWrap && !isCelestial && wrap > 0) {
           const freq = 1 + wrap * 4.5;
           const applyWrap = (v) => {
             const n = v / 255;
@@ -429,8 +537,7 @@
     ].find((type) => MediaRecorder.isTypeSupported(type)) || "";
   }
 
-    let pendingVideo = null;
-
+  let pendingVideo = null;
   const saveVideoButton = document.createElement("button");
   saveVideoButton.type = "button";
   saveVideoButton.textContent = "Save video";
@@ -573,7 +680,7 @@
       const videoSeed = renderSeed;
       stream = outputCanvas.captureStream(VIDEO_FRAME_RATE);
 
-         const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent);
+      const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent);
       const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
       if (!isIOS && AudioContextConstructor) {
         setVideoProgress("Preparing audio…");
@@ -762,12 +869,15 @@
   document.addEventListener("drop", (event) => event.preventDefault());
 
   for (const [id, outputId] of [
-  ["glitchAmount", "glitchValue"],
-  ["edgeAmount", "edgeValue"],
-  ["colorShift", "colorShiftValue"],
-  ["wrapAmount", "wrapValue"],
-  ["grain", "grainValue"],
-]) {
+    ["glitchAmount", "glitchValue"],
+    ["edgeAmount", "edgeValue"],
+    ["colorShift", "colorShiftValue"],
+    ["wrapAmount", "wrapValue"],
+    ["grain", "grainValue"],
+    ["prismAmount", "prismValue"],
+    ["sparkleAmount", "sparkleValue"],
+    ["pillarAmount", "pillarValue"],
+  ]) {
     const range = document.getElementById(id);
     updateRange(range, document.getElementById(outputId));
     range.addEventListener("input", () => {
@@ -782,17 +892,21 @@
   });
   controls.negativeColors.addEventListener("change", () => requestRender());
   controls.scanlines.addEventListener("change", () => requestRender());
+  controls.chromeLiquid.addEventListener("change", () => requestRender());
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
-const paletteNames = [
-  "natural",
-  "psychedelic-wrap",
-  ...Object.keys(channelSplits),
-  ...Object.keys(palettes),
-];
+    const paletteNames = [
+      "natural",
+      "celestial-prism",
+      "liquid-chrome",
+      "aurora-dream",
+      "psychedelic-wrap",
+      ...Object.keys(channelSplits),
+      ...Object.keys(palettes).filter(p => !["celestial-prism","liquid-chrome","aurora-dream"].includes(p)),
+    ];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
-for (const range of [controls.glitchAmount, controls.edgeAmount, controls.wrapAmount, controls.grain]) {
+    for (const range of [controls.glitchAmount, controls.edgeAmount, controls.wrapAmount, controls.grain, controls.prismAmount, controls.sparkleAmount, controls.pillarAmount]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
       range.dispatchEvent(new Event("input", { bubbles: true }));
     }
@@ -801,6 +915,8 @@ for (const range of [controls.glitchAmount, controls.edgeAmount, controls.wrapAm
     controls.negativeColors.checked = Math.random() > 0.82;
     controls.negativeColors.dispatchEvent(new Event("change", { bubbles: true }));
     controls.scanlines.checked = Math.random() > 0.25;
+    controls.chromeLiquid.checked = Math.random() > 0.2;
+    controls.chromeLiquid.dispatchEvent(new Event("change", { bubbles: true }));
     updatePaletteSwatches();
     requestRender(true);
     showToast("New frequencies found ✳");
