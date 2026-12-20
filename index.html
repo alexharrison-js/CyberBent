@@ -35,6 +35,7 @@
             <div class="preview-toolbar">
               <span class="section-label"><span class="tiny-square"></span> LIVE PREVIEW</span>
               <span class="image-meta" id="imageMeta">NO IMAGE LOADED</span>
+              <button class="text-button" id="replaceButton" type="button">↑ Choose photo</button>
             </div>
 
             <div class="preview-frame" id="dropZone">
@@ -68,11 +69,10 @@
                 type="button"
                 aria-controls="controlPanel"
                 aria-expanded="true"
-                hidden
               >
                 Hide controls
               </button>
-              <aside class="control-panel" id="controlPanel" aria-label="Effect controls" hidden>
+              <aside class="control-panel" id="controlPanel" aria-label="Effect controls">
                 <div class="panel-heading">
                   <div>
                     <p class="eyebrow panel-eyebrow">THE GOOD STUFF</p>
@@ -90,6 +90,7 @@
                     <option value="neon-split">Neon pink · green · purple</option>
                     <option value="violet-split">Ultraviolet spectrum</option>
                     <option value="rainbow-split">Bizarre rainbow split</option>
+                    <option value="thermal">Electric thermal</option>
                     <option value="pink">Pink / green fever</option>
                     <option value="sunset">Afterglow</option>
                     <option value="ocean">Deep sea signal</option>
@@ -107,6 +108,14 @@
                   </label>
                   <input id="glitchAmount" type="range" min="0" max="100" value="48" />
                   <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
+                </div>
+
+                <div class="slider-control">
+                  <label class="control-label" for="edgeAmount">
+                    <span>Edge punch</span><output id="edgeValue">0</output>
+                  </label>
+                  <input id="edgeAmount" type="range" min="0" max="100" value="0" />
+                  <div class="range-ends"><span>SOFT</span><span>INKED</span></div>
                 </div>
 
                 <div class="slider-control">
@@ -161,7 +170,6 @@
 
             <div class="preview-footer">
               <span><span class="status-dot"></span><span id="previewStatus">WAITING FOR INPUT</span></span>
-              <button class="text-button" id="replaceButton" type="button" hidden>↗ Replace image</button>
             </div>
           </div>
         </section>

@@ -28,6 +28,15 @@
       [191, 255, 0],
       [255, 91, 13],
     ],
+    thermal: [
+      [5, 0, 27],
+      [38, 17, 179],
+      [215, 0, 255],
+      [255, 45, 154],
+      [0, 231, 255],
+      [199, 255, 0],
+      [255, 250, 229],
+    ],
   };
   const channelSplits = {
     "neon-split": [
@@ -57,6 +66,7 @@
   const controls = {
     palette: document.getElementById("paletteSelect"),
     glitchAmount: document.getElementById("glitchAmount"),
+    edgeAmount: document.getElementById("edgeAmount"),
     colorShift: document.getElementById("colorShift"),
     grain: document.getElementById("grain"),
     negativeColors: document.getElementById("negativeColors"),
@@ -99,6 +109,8 @@
     );
     controlsToggle.textContent = visible ? "Hide controls" : "Show controls";
   }
+
+  setControlsVisible(true);
 
   function requestRender(newSeed = false) {
     if (newSeed) renderSeed = Math.random() * 0xffffffff;
@@ -147,11 +159,35 @@
     const output = context.createImageData(width, height);
     const target = output.data;
     const glitch = Number(controls.glitchAmount.value) / 100;
+    const edgePunch = Number(controls.edgeAmount.value) / 100;
     const separation = Number(controls.colorShift.value) / 100;
     const grain = Number(controls.grain.value) / 100;
     const stops = palettes[controls.palette.value];
     const splitColors = channelSplits[controls.palette.value];
     const naturalColors = controls.palette.value === "natural";
+    let edgeMap = null;
+    if (edgePunch > 0) {
+      const pixelCount = width * height;
+      const luma = new Float32Array(pixelCount);
+      edgeMap = new Float32Array(pixelCount);
+      for (let index = 0; index < pixelCount; index++) {
+        luma[index] = luminanceAt(source, index * 4);
+      }
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        const above = Math.max(0, y - 1) * width;
+        const below = Math.min(height - 1, y + 1) * width;
+        for (let x = 0; x < width; x++) {
+          const index = row + x;
+          const left = row + Math.max(0, x - 1);
+          const right = row + Math.min(width - 1, x + 1);
+          const gradient =
+            Math.abs(luma[right] - luma[left]) +
+            Math.abs(luma[below + x] - luma[above + x]);
+          edgeMap[index] = Math.min(1, gradient * 2.4);
+        }
+      }
+    }
     const random = randomGenerator(renderSeed);
     const rowOffsets = new Int16Array(height);
     const rowStarts = new Uint16Array(height);
@@ -225,6 +261,13 @@
           blue = blue * 0.18 + mappedColor(blueLuma, stops)[2] * 0.82;
         }
 
+        const edge = edgeMap ? edgeMap[baseIndex / 4] * edgePunch : 0;
+        const edgeContrast = 1 + edge * 1.8;
+        const edgeInk = edge * 105;
+        red = (red - 128) * edgeContrast + 128 - edgeInk;
+        green = (green - 128) * edgeContrast + 128 - edgeInk;
+        blue = (blue - 128) * edgeContrast + 128 - edgeInk;
+
         const noise = (random() - 0.5) * grain * 80;
         const scanNoise = scanlines && random() < 0.002 + glitch * 0.004
           ? (random() - 0.5) * glitch * 100
@@ -270,7 +313,7 @@
       canvas.hidden = false;
       document.getElementById("emptyState").hidden = true;
       document.getElementById("previewStamp").hidden = false;
-      document.getElementById("replaceButton").hidden = false;
+      document.getElementById("replaceButton").textContent = "↗ Replace image";
       document.getElementById("imageMeta").textContent = `${width} × ${height} · ${file.name.toUpperCase()}`;
       document.getElementById("previewStatus").textContent = "SIGNAL LOCKED · EFFECT LIVE";
       dropZone.classList.add("has-image");
@@ -315,6 +358,7 @@
 
   for (const [id, outputId] of [
     ["glitchAmount", "glitchValue"],
+    ["edgeAmount", "edgeValue"],
     ["colorShift", "colorShiftValue"],
     ["grain", "grainValue"],
   ]) {
@@ -341,7 +385,7 @@
       ...Object.keys(palettes),
     ];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
-    for (const range of [controls.glitchAmount, controls.grain]) {
+    for (const range of [controls.glitchAmount, controls.edgeAmount, controls.grain]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
       range.dispatchEvent(new Event("input", { bubbles: true }));
     }
