@@ -91,20 +91,20 @@
                   <span>Color mode</span><span class="control-index">01</span>
                 </label>
                 <div class="select-wrap">
-<select id="paletteSelect">
-  <option value="natural">No color filter · natural RGB</option>
-  <option value="celestial-cloud">Celestial Cloud · iridescent dream</option>
-  <option value="liquid-opal">Liquid Opal · chrome & pearl</option>
-  <option value="psychedelic-wrap">Psychedelic contour (Solarized)</option>
-  <option value="neon-split">Neon pink · green · purple</option>
-  <option value="violet-split">Ultraviolet spectrum</option>
-  <option value="rainbow-split">Bizarre rainbow split</option>
-  <option value="thermal">Electric thermal</option>
-  <option value="pink">Pink / green fever</option>
-  <option value="sunset">Afterglow</option>
-  <option value="ocean">Deep sea signal</option>
-  <option value="acid">Acid bloom</option>
-</select>
+                  <select id="paletteSelect">
+                    <option value="natural">No color filter · natural RGB</option>
+                    <option value="celestial-cloud">Celestial Cloud · iridescent dream</option>
+                    <option value="liquid-opal">Liquid Opal · chrome &amp; pearl</option>
+                    <option value="psychedelic-wrap">Psychedelic contour (Solarized)</option>
+                    <option value="neon-split">Neon pink · green · purple</option>
+                    <option value="violet-split">Ultraviolet spectrum</option>
+                    <option value="rainbow-split">Bizarre rainbow split</option>
+                    <option value="thermal">Electric thermal</option>
+                    <option value="pink">Pink / green fever</option>
+                    <option value="sunset">Afterglow</option>
+                    <option value="ocean">Deep sea signal</option>
+                    <option value="acid">Acid bloom</option>
+                  </select>
                   <span aria-hidden="true">⌄</span>
                 </div>
                 <div class="palette-swatches" id="paletteSwatches" aria-hidden="true">
@@ -118,13 +118,14 @@
                   <input id="glitchAmount" type="range" min="0" max="100" value="48" />
                   <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
                 </div>
+
                 <div class="slider-control">
-  <label class="control-label" for="wrapAmount">
-    <span>Contour wrap</span><output id="wrapValue">0</output>
-  </label>
-  <input id="wrapAmount" type="range" min="0" max="100" value="0" />
-  <div class="range-ends"><span>SMOOTH</span><span>CONTOURED</span></div>
-</div>
+                  <label class="control-label" for="wrapAmount">
+                    <span>Contour wrap</span><output id="wrapValue">0</output>
+                  </label>
+                  <input id="wrapAmount" type="range" min="0" max="100" value="0" />
+                  <div class="range-ends"><span>SMOOTH</span><span>CONTOURED</span></div>
+                </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="edgeAmount">
@@ -149,37 +150,31 @@
                   <input id="grain" type="range" min="0" max="100" value="46" />
                   <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
                 </div>
-<div class="slider-control">
-  <label class="control-label" for="prismAmount">
-    <span>Iridescent cloud bloom</span><output id="prismValue">72</output>
-  </label>
-  <input id="prismAmount" type="range" min="0" max="100" value="72" />
-  <div class="range-ends"><span>FLAT</span><span>OPALESCENT</span></div>
-</div>
 
-<div class="slider-control">
-  <label class="control-label" for="sparkleAmount">
-    <span>Star sparkle & glitter</span><output id="sparkleValue">78</output>
-  </label>
-  <input id="sparkleAmount" type="range" min="0" max="100" value="78" />
-  <div class="range-ends"><span>MATTE</span><span>SPARKLING</span></div>
-</div>
+                <div class="slider-control">
+                  <label class="control-label" for="prismAmount">
+                    <span>Iridescent cloud bloom</span><output id="prismValue">72</output>
+                  </label>
+                  <input id="prismAmount" type="range" min="0" max="100" value="72" />
+                  <div class="range-ends"><span>FLAT</span><span>OPALESCENT</span></div>
+                </div>
 
-<div class="slider-control">
-  <label class="control-label" for="pillarAmount">
-    <span>Liquid chrome / melt warp</span><output id="pillarValue">55</output>
-  </label>
-  <input id="pillarAmount" type="range" min="0" max="100" value="55" />
-  <div class="range-ends"><span>SHARP</span><span>LIQUID</span></div>
-</div>
+                <div class="slider-control">
+                  <label class="control-label" for="sparkleAmount">
+                    <span>Star sparkle &amp; glitter</span><output id="sparkleValue">78</output>
+                  </label>
+                  <input id="sparkleAmount" type="range" min="0" max="100" value="78" />
+                  <div class="range-ends"><span>MATTE</span><span>SPARKLING</span></div>
+                </div>
 
-<div class="slider-control">
-  <label class="control-label" for="pillarAmount">
-    <span>Light pillars (vertical bloom)</span><output id="pillarValue">65</output>
-  </label>
-  <input id="pillarAmount" type="range" min="0" max="100" value="65" />
-  <div class="range-ends"><span>NONE</span><span>BLOOMING</span></div>
-</div>
+                <div class="slider-control">
+                  <label class="control-label" for="pillarAmount">
+                    <span>Liquid chrome / melt warp</span><output id="pillarValue">55</output>
+                  </label>
+                  <input id="pillarAmount" type="range" min="0" max="100" value="55" />
+                  <div class="range-ends"><span>SHARP</span><span>LIQUID</span></div>
+                </div>
+
                 <div class="toggle-row">
                   <div>
                     <span class="toggle-title">Negative colors</span>
@@ -197,21 +192,21 @@
                     <span class="toggle-subtitle">A little signal noise</span>
                   </div>
                   <label class="switch" aria-label="Toggle scanline static">
-                    <input id="scanlines" type="checkbox" checked />
+                    <input id="scanlines" type="checkbox" />
                     <span class="switch-track"></span>
                   </label>
                 </div>
+
                 <div class="toggle-row">
-<div class="toggle-row">
-  <div>
-    <span class="toggle-title">Dreamy diffusion</span>
-    <span class="toggle-subtitle">Softens harsh darks into pastel silver</span>
-  </div>
-  <label class="switch" aria-label="Toggle dreamy diffusion">
-    <input id="chromeLiquid" type="checkbox" checked />
-    <span class="switch-track"></span>
-  </label>
-</div>
+                  <div>
+                    <span class="toggle-title">Dreamy diffusion</span>
+                    <span class="toggle-subtitle">Softens harsh darks into pastel silver</span>
+                  </div>
+                  <label class="switch" aria-label="Toggle dreamy diffusion">
+                    <input id="chromeLiquid" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
 
                 <div class="panel-actions">
                   <button class="button button-random" id="randomizeButton" type="button">
@@ -221,6 +216,7 @@
                     Save / Share PNG <span aria-hidden="true">↓</span>
                   </button>
                 </div>
+
                 <div class="video-export">
                   <button class="button button-video" id="applyVideoButton" type="button" disabled>
                     Apply filter to video <span aria-hidden="true">▶</span>
