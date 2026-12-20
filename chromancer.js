@@ -513,6 +513,8 @@
       control.disabled = true;
     });
     video.playsInline = true;
+    video.muted = true;
+    video.setAttribute("muted", "");
     video.preload = "metadata";
     applyVideoButton.disabled = true;
     pendingVideo = null;
@@ -571,8 +573,9 @@
       const videoSeed = renderSeed;
       stream = outputCanvas.captureStream(VIDEO_FRAME_RATE);
 
+         const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent);
       const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-      if (AudioContextConstructor) {
+      if (!isIOS && AudioContextConstructor) {
         setVideoProgress("Preparing audio…");
         try {
           audioContext = new AudioContextConstructor();
@@ -619,7 +622,14 @@
       recordingResult.catch(() => {});
       recorder.start(250);
       video.currentTime = 0;
-      await video.play();
+      try {
+        await video.play();
+      } catch (playError) {
+        if (playError?.name === "NotAllowedError") {
+          throw new Error("iPhone Chrome blocked playback for this clip. Try a local clip saved in Files.");
+        }
+        throw playError;
+      }
 
       setVideoProgress(`Rendering ${width} × ${height} at up to ${VIDEO_FRAME_RATE} fps…`, 0);
       let nextFrameTime = 0;
