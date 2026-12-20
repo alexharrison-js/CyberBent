@@ -429,6 +429,15 @@
     ].find((type) => MediaRecorder.isTypeSupported(type)) || "";
   }
 
+    let pendingVideo = null;
+
+  const saveVideoButton = document.createElement("button");
+  saveVideoButton.type = "button";
+  saveVideoButton.textContent = "Save video";
+  saveVideoButton.hidden = true;
+  saveVideoButton.className = applyVideoButton.className;
+  videoProgress.insertAdjacentElement("afterend", saveVideoButton);
+
   function downloadVideo(blob, filename) {
     const downloadUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -437,6 +446,39 @@
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
   }
+
+  function buildShareableVideo(blob, baseName, mimeType) {
+    if (!navigator.share || typeof navigator.canShare !== "function") return null;
+    const isMp4 = (mimeType || "").toLowerCase().includes("mp4");
+    const filename = `${baseName}-cyberbent.${isMp4 ? "mp4" : "webm"}`;
+    const file = new File([blob], filename, {
+      type: isMp4 ? "video/mp4" : "video/webm",
+    });
+    return navigator.canShare({ files: [file] }) ? { file, filename } : null;
+  }
+
+  saveVideoButton.addEventListener("click", () => {
+    if (!pendingVideo) return;
+    const payload = buildShareableVideo(
+      pendingVideo.blob,
+      pendingVideo.baseName,
+      pendingVideo.mimeType,
+    );
+
+    if (payload) {
+      showToast("Choose Save Video in the share sheet.");
+      navigator
+        .share({ files: [payload.file], title: payload.filename })
+        .catch((error) => {
+          if (error.name !== "AbortError") {
+            downloadVideo(pendingVideo.blob, payload.filename);
+          }
+        });
+      return;
+    }
+
+    downloadVideo(pendingVideo.blob, `${pendingVideo.baseName}-cyberbent.mp4`);
+  });
 
   async function processVideoFile(file) {
     if (!file) return;
@@ -473,6 +515,8 @@
     video.playsInline = true;
     video.preload = "metadata";
     applyVideoButton.disabled = true;
+    pendingVideo = null;
+    saveVideoButton.hidden = true;
     setVideoProgress("Checking video metadata…");
 
     try {
@@ -635,10 +679,20 @@
         "Video export is taking too long. Try another browser or a shorter clip.",
       );
       if (!blob.size) throw new Error("The browser couldn't create a video file.");
-      const extension = (recorder.mimeType || recorderType).includes("mp4") ? "mp4" : "webm";
-      downloadVideo(blob, `${outputBaseName}-cyberbent.${extension}`);
-      setVideoProgress(`Done · ${width} × ${height} · saved to your downloads`, 100);
-      showToast("Filtered video created on your device.");
+      const mimeType = recorder.mimeType || recorderType;
+      const isMp4 = mimeType.toLowerCase().includes("mp4");
+      const filename = `${outputBaseName}-cyberbent.${isMp4 ? "mp4" : "webm"}`;
+      pendingVideo = { blob, baseName: outputBaseName, mimeType };
+
+      if (buildShareableVideo(blob, outputBaseName, mimeType)) {
+        saveVideoButton.hidden = false;
+        setVideoProgress(`Done · ${width} × ${height} · tap Save video`, 100);
+        showToast("Tap Save video, then Save Video to add to Photos.");
+      } else {
+        downloadVideo(blob, filename);
+        setVideoProgress(`Done · ${width} × ${height} · saved to your downloads`, 100);
+        showToast("Filtered video created on your device.");
+      }
     } catch (error) {
       videoProgress.hidden = true;
       videoStatus.textContent = error.message;
