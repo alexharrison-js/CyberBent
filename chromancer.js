@@ -50,6 +50,8 @@
   const canvas = document.getElementById("previewCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const dropZone = document.getElementById("dropZone");
+  const controlPanel = document.getElementById("controlPanel");
+  const controlsToggle = document.getElementById("controlsToggle");
   const sourceCanvas = document.createElement("canvas");
   const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
   const controls = {
@@ -86,6 +88,16 @@
 
   function updatePaletteSwatches() {
     document.getElementById("paletteSwatches").dataset.palette = controls.palette.value;
+  }
+
+  function setControlsVisible(visible) {
+    controlPanel.hidden = !visible;
+    controlsToggle.setAttribute("aria-expanded", String(visible));
+    controlsToggle.setAttribute(
+      "aria-label",
+      visible ? "Hide effect controls" : "Show effect controls",
+    );
+    controlsToggle.textContent = visible ? "Hide controls" : "Show controls";
   }
 
   function requestRender(newSeed = false) {
@@ -254,7 +266,7 @@
       canvas.height = height;
       sourceContext.drawImage(image, 0, 0, width, height);
       sourcePixels = sourceContext.getImageData(0, 0, width, height);
-      imageName = file.name.replace(/\.[^.]+$/, "") || "chromancer";
+      imageName = file.name.replace(/\.[^.]+$/, "") || "photo";
       canvas.hidden = false;
       document.getElementById("emptyState").hidden = true;
       document.getElementById("previewStamp").hidden = false;
@@ -263,6 +275,8 @@
       document.getElementById("previewStatus").textContent = "SIGNAL LOCKED · EFFECT LIVE";
       dropZone.classList.add("has-image");
       document.getElementById("downloadButton").disabled = false;
+      controlsToggle.hidden = false;
+      setControlsVisible(true);
       renderSeed = Math.random() * 0xffffffff;
       requestRender();
     };
@@ -275,6 +289,9 @@
 
   document.getElementById("chooseButton").addEventListener("click", () => input.click());
   document.getElementById("replaceButton").addEventListener("click", () => input.click());
+  controlsToggle.addEventListener("click", () => {
+    setControlsVisible(controlPanel.hidden);
+  });
   input.addEventListener("change", (event) => {
     loadFile(event.currentTarget.files[0]);
     event.currentTarget.value = "";
@@ -348,7 +365,7 @@
       const downloadUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = downloadUrl;
-      anchor.download = `${imageName}-chromancer.png`;
+      anchor.download = `${imageName}-cyberbent.png`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
     }, "image/png");

@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Turn your photos into vivid, glitchy chromatic art. Free, instant, and processed entirely in your browser."
+      content="CyberBent is a browser-based photo glitch studio. Your photos stay on your device."
     />
     <meta name="theme-color" content="#11110f" />
-    <title>Chromancer — bend the image</title>
+    <title>CyberBent</title>
     <link rel="stylesheet" href="chromancer.css" />
     <script src="chromancer.js" defer></script>
   </head>
   <body>
     <div class="page-shell">
       <header class="topbar">
-        <a class="wordmark" href="index.html" aria-label="Chromancer home">
+        <a class="wordmark" href="index.html" aria-label="CyberBent home">
           <span class="wordmark-icon" aria-hidden="true">✳</span>
-          CHROMANCER<span class="wordmark-period">.</span>
+          CyberBent<span class="wordmark-period">.</span>
         </a>
       </header>
 
@@ -25,11 +25,7 @@
         <section class="intro">
           <div class="intro-copy">
             <p class="eyebrow"><span class="live-dot"></span> A little beautiful damage</p>
-            <h1>Bend the <span>image.</span></h1>
-            <p class="intro-text">
-              Split the colors. Tear the signal. Keep the photo. Start with
-              natural RGB or push it into a neon recipe.
-            </p>
+            <h1>get (cyber)<span>BENT</span></h1>
           </div>
           <div class="intro-note"><span>01</span> YOUR PHOTO NEVER LEAVES YOUR DEVICE</div>
         </section>
@@ -66,6 +62,101 @@
                 hidden
               />
               <div class="preview-stamp" id="previewStamp" hidden>CHROMATIC<br />INTERFERENCE</div>
+              <button
+                class="controls-toggle"
+                id="controlsToggle"
+                type="button"
+                aria-controls="controlPanel"
+                aria-expanded="true"
+                hidden
+              >
+                Hide controls
+              </button>
+              <aside class="control-panel" id="controlPanel" aria-label="Effect controls" hidden>
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow panel-eyebrow">THE GOOD STUFF</p>
+                    <h2>Make it yours<span>.</span></h2>
+                  </div>
+                  <span class="panel-mark" aria-hidden="true">✳</span>
+                </div>
+
+                <label class="control-label" for="paletteSelect">
+                  <span>Color mode</span><span class="control-index">01</span>
+                </label>
+                <div class="select-wrap">
+                  <select id="paletteSelect">
+                    <option value="natural">No color filter · natural RGB</option>
+                    <option value="neon-split">Neon pink · green · purple</option>
+                    <option value="violet-split">Ultraviolet spectrum</option>
+                    <option value="rainbow-split">Bizarre rainbow split</option>
+                    <option value="pink">Pink / green fever</option>
+                    <option value="sunset">Afterglow</option>
+                    <option value="ocean">Deep sea signal</option>
+                    <option value="acid">Acid bloom</option>
+                  </select>
+                  <span aria-hidden="true">⌄</span>
+                </div>
+                <div class="palette-swatches" id="paletteSwatches" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i>
+                </div>
+
+                <div class="slider-control">
+                  <label class="control-label" for="glitchAmount">
+                    <span>Horizontal tearing</span><output id="glitchValue">48</output>
+                  </label>
+                  <input id="glitchAmount" type="range" min="0" max="100" value="48" />
+                  <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
+                </div>
+
+                <div class="slider-control">
+                  <label class="control-label" for="colorShift">
+                    <span>RGB separation</span><output id="colorShiftValue">72</output>
+                  </label>
+                  <input id="colorShift" type="range" min="0" max="500" value="72" />
+                  <div class="range-ends"><span>ALIGNED</span><span>PRISMATIC</span></div>
+                </div>
+
+                <div class="slider-control grain-control">
+                  <label class="control-label" for="grain">
+                    <span>Signal grain</span><output id="grainValue">46</output>
+                  </label>
+                  <input id="grain" type="range" min="0" max="100" value="46" />
+                  <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <span class="toggle-title">Negative colors</span>
+                    <span class="toggle-subtitle">Invert tones with any color mode</span>
+                  </div>
+                  <label class="switch" aria-label="Toggle negative colors">
+                    <input id="negativeColors" type="checkbox" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <span class="toggle-title">Scanline static</span>
+                    <span class="toggle-subtitle">A little signal noise</span>
+                  </div>
+                  <label class="switch" aria-label="Toggle scanline static">
+                    <input id="scanlines" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="panel-actions">
+                  <button class="button button-random" id="randomizeButton" type="button">
+                    <span aria-hidden="true">⤨</span> Surprise me
+                  </button>
+                  <button class="button button-export" id="downloadButton" type="button" disabled>
+                    Download PNG <span aria-hidden="true">↓</span>
+                  </button>
+                </div>
+                <p class="panel-footnote"><span>✳</span> Every roll is different. Make another.</p>
+              </aside>
             </div>
 
             <div class="preview-footer">
@@ -73,96 +164,10 @@
               <button class="text-button" id="replaceButton" type="button" hidden>↗ Replace image</button>
             </div>
           </div>
-
-          <aside class="control-panel" aria-label="Effect controls">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow panel-eyebrow">THE GOOD STUFF</p>
-                <h2>Make it yours<span>.</span></h2>
-              </div>
-              <span class="panel-mark" aria-hidden="true">✳</span>
-            </div>
-
-            <label class="control-label" for="paletteSelect">
-              <span>Color mode</span><span class="control-index">01</span>
-            </label>
-            <div class="select-wrap">
-              <select id="paletteSelect">
-                <option value="natural">No color filter · natural RGB</option>
-                <option value="neon-split">Neon pink · green · purple</option>
-                <option value="violet-split">Ultraviolet spectrum</option>
-                <option value="rainbow-split">Bizarre rainbow split</option>
-                <option value="pink">Pink / green fever</option>
-                <option value="sunset">Afterglow</option>
-                <option value="ocean">Deep sea signal</option>
-                <option value="acid">Acid bloom</option>
-              </select>
-              <span aria-hidden="true">⌄</span>
-            </div>
-            <div class="palette-swatches" id="paletteSwatches" aria-hidden="true">
-              <i></i><i></i><i></i><i></i>
-            </div>
-
-            <div class="slider-control">
-              <label class="control-label" for="glitchAmount">
-                <span>Horizontal tearing</span><output id="glitchValue">48</output>
-              </label>
-              <input id="glitchAmount" type="range" min="0" max="100" value="48" />
-              <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
-            </div>
-
-            <div class="slider-control">
-              <label class="control-label" for="colorShift">
-                <span>RGB separation</span><output id="colorShiftValue">72</output>
-              </label>
-              <input id="colorShift" type="range" min="0" max="500" value="72" />
-              <div class="range-ends"><span>ALIGNED</span><span>PRISMATIC</span></div>
-            </div>
-
-            <div class="slider-control grain-control">
-              <label class="control-label" for="grain">
-                <span>Signal grain</span><output id="grainValue">46</output>
-              </label>
-              <input id="grain" type="range" min="0" max="100" value="46" />
-              <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
-            </div>
-
-            <div class="toggle-row">
-              <div>
-                <span class="toggle-title">Negative colors</span>
-                <span class="toggle-subtitle">Invert tones with any color mode</span>
-              </div>
-              <label class="switch" aria-label="Toggle negative colors">
-                <input id="negativeColors" type="checkbox" />
-                <span class="switch-track"></span>
-              </label>
-            </div>
-
-            <div class="toggle-row">
-              <div>
-                <span class="toggle-title">Scanline static</span>
-                <span class="toggle-subtitle">A little signal noise</span>
-              </div>
-              <label class="switch" aria-label="Toggle scanline static">
-                <input id="scanlines" type="checkbox" checked />
-                <span class="switch-track"></span>
-              </label>
-            </div>
-
-            <div class="panel-actions">
-              <button class="button button-random" id="randomizeButton" type="button">
-                <span aria-hidden="true">⤨</span> Surprise me
-              </button>
-              <button class="button button-export" id="downloadButton" type="button" disabled>
-                Download PNG <span aria-hidden="true">↓</span>
-              </button>
-            </div>
-            <p class="panel-footnote"><span>✳</span> Every roll is different. Make another.</p>
-          </aside>
         </section>
       </main>
       <footer class="footer">
-        <span>CHROMANCER <span class="footer-dash">/</span> AN IMAGE PLAYGROUND</span>
+        <span>CYBERBENT <span class="footer-dash">/</span> AN IMAGE PLAYGROUND</span>
         <span>MADE FOR THE HAPPY ACCIDENTS <span aria-hidden="true">✳</span></span>
       </footer>
     </div>
