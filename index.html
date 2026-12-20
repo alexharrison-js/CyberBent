@@ -87,6 +87,7 @@
                 <div class="select-wrap">
                   <select id="paletteSelect">
                     <option value="natural">No color filter · natural RGB</option>
+                    <option value="psychedelic-wrap">Psychedelic contour (Solarized)</option>
                     <option value="neon-split">Neon pink · green · purple</option>
                     <option value="violet-split">Ultraviolet spectrum</option>
                     <option value="rainbow-split">Bizarre rainbow split</option>
@@ -109,6 +110,13 @@
                   <input id="glitchAmount" type="range" min="0" max="100" value="48" />
                   <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
                 </div>
+                <div class="slider-control">
+  <label class="control-label" for="wrapAmount">
+    <span>Contour wrap</span><output id="wrapValue">0</output>
+  </label>
+  <input id="wrapAmount" type="range" min="0" max="100" value="0" />
+  <div class="range-ends"><span>SMOOTH</span><span>CONTOURED</span></div>
+</div>
 
                 <div class="slider-control">
                   <label class="control-label" for="edgeAmount">
