@@ -41,28 +41,20 @@
       [199, 255, 0],
       [255, 250, 229],
     ],
-    "celestial-prism": [
-      [28, 32, 58],
-      [88, 62, 128],
-      [212, 115, 198],
-      [255, 165, 140],
-      [145, 230, 255],
-      [255, 245, 230],
+    "celestial-cloud": [
+      [18, 22, 42],
+      [88, 78, 132],
+      [215, 145, 195],
+      [255, 185, 150],
+      [165, 230, 250],
+      [255, 248, 240],
     ],
-    "liquid-chrome": [
-      [18, 20, 32],
-      [65, 78, 110],
-      [175, 140, 210],
-      [245, 190, 220],
-      [190, 250, 255],
-      [255, 255, 255],
-    ],
-    "aurora-dream": [
-      [15, 18, 42],
-      [55, 110, 180],
-      [120, 225, 210],
-      [250, 160, 220],
-      [255, 230, 170],
+    "liquid-opal": [
+      [22, 26, 44],
+      [82, 92, 135],
+      [188, 155, 220],
+      [248, 200, 225],
+      [195, 248, 255],
       [255, 255, 255],
     ],
   };
@@ -247,27 +239,49 @@
     const target = output.data;
     const {
       glitch, edgePunch, separation, wrap, grain,
-      negativeColors, scanlines, prism, sparkle, pillar, chromeLiquid
+      negativeColors, scanlines, prism, sparkle, pillar, chromeLiquid,
     } = settings;
 
     const isPsychedelicWrap = settings.palette === "psychedelic-wrap";
-    const isCelestial = ["celestial-prism", "liquid-chrome", "aurora-dream"].includes(settings.palette);
+    const isCelestial = ["celestial-cloud", "liquid-opal"].includes(settings.palette);
     const stops = palettes[settings.palette];
     const splitColors = channelSplits[settings.palette];
     const naturalColors = settings.palette === "natural";
 
     const pixelCount = width * height;
     const luma = new Float32Array(pixelCount);
-    let edgeMap = null;
+    const softLuma = new Float32Array(pixelCount);
+    const edgeMap =
+      edgePunch > 0 || (isCelestial && pillar > 0)
+        ? new Float32Array(pixelCount)
+        : null;
 
-    if (edgePunch > 0 || (isCelestial && (sparkle > 0 || pillar > 0))) {
-      for (let i = 0; i < pixelCount; i++) {
-        luma[i] = luminanceAt(source, i * 4);
-      }
+    for (let i = 0; i < pixelCount; i++) {
+      luma[i] = luminanceAt(source, i * 4);
     }
 
-    if (edgePunch > 0) {
-      edgeMap = new Float32Array(pixelCount);
+    if (isCelestial) {
+      const r = Math.max(1, Math.round(Math.min(width, height) * 0.012));
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          let sum = 0;
+          let count = 0;
+          for (let dy = -r; dy <= r; dy += 2) {
+            const yy = Math.max(0, Math.min(height - 1, y + dy));
+            for (let dx = -r; dx <= r; dx += 2) {
+              const xx = Math.max(0, Math.min(width - 1, x + dx));
+              sum += luma[yy * width + xx];
+              count++;
+            }
+          }
+          softLuma[y * width + x] = sum / count;
+        }
+      }
+    } else {
+      softLuma.set(luma);
+    }
+
+    if (edgeMap) {
       for (let y = 0; y < height; y++) {
         const row = y * width;
         const above = Math.max(0, y - 1) * width;
@@ -280,37 +294,6 @@
             Math.abs(luma[right] - luma[left]) +
             Math.abs(luma[below + x] - luma[above + x]);
           edgeMap[index] = Math.min(1, gradient * 2.4);
-        }
-      }
-    }
-
-    // Vertical Light Pillar bloom map
-    let pillarMap = null;
-    if (isCelestial && pillar > 0) {
-      pillarMap = new Float32Array(pixelCount);
-      const radiusX = Math.max(2, Math.round(width * 0.015));
-      const colBrightness = new Float32Array(width);
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const l = luma[y * width + x];
-          if (l > 0.55) colBrightness[x] += (l - 0.55) * (l - 0.55);
-        }
-      }
-      for (let x = 0; x < width; x++) {
-        let acc = 0;
-        for (let dx = -radiusX; dx <= radiusX; dx++) {
-          const cx = Math.max(0, Math.min(width - 1, x + dx));
-          acc += colBrightness[cx];
-        }
-        colBrightness[x] = acc / (radiusX * 2 + 1);
-      }
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const localSpark = luma[y * width + x] > 0.65 ? 1 : 0;
-          pillarMap[y * width + x] = Math.min(
-            1.5,
-            (colBrightness[x] * 0.35 + localSpark * 0.15) * pillar
-          );
         }
       }
     }
@@ -345,13 +328,26 @@
       for (let x = 0; x < width; x++) {
         const rowOffset = x >= rowStarts[y] && x < rowEnds[y] ? rowOffsets[y] : 0;
         const shiftedX = Math.max(0, Math.min(width - 1, x + rowOffset));
-        const redX = Math.max(0, Math.min(width - 1, shiftedX + channelOffset));
-        const greenX = shiftedX;
-        const blueX = Math.max(0, Math.min(width - 1, shiftedX - channelOffset));
-        const redIndex = (y * width + redX) * 4;
-        const greenIndex = (y * width + greenX) * 4;
-        const blueIndex = (y * width + blueX) * 4;
+
+        let sampleX = shiftedX;
+        let sampleY = y;
+        if (isCelestial && pillar > 0) {
+          const warpVal = softLuma[y * width + shiftedX];
+          const waveX = Math.sin(y * 0.045 + warpVal * 9) * pillar * 18;
+          const waveY = Math.cos(x * 0.035 + warpVal * 7) * pillar * 10;
+          sampleX = Math.max(0, Math.min(width - 1, Math.round(shiftedX + waveX)));
+          sampleY = Math.max(0, Math.min(height - 1, Math.round(y + waveY)));
+        }
+
+        const redX = Math.max(0, Math.min(width - 1, sampleX + channelOffset));
+        const greenX = sampleX;
+        const blueX = Math.max(0, Math.min(width - 1, sampleX - channelOffset));
+        const rowBase = sampleY * width;
+        const redIndex = (rowBase + redX) * 4;
+        const greenIndex = (rowBase + greenX) * 4;
+        const blueIndex = (rowBase + blueX) * 4;
         const baseIndex = (y * width + x) * 4;
+
         let red = source[redIndex];
         let green = source[greenIndex + 1];
         let blue = source[blueIndex + 2];
@@ -361,48 +357,50 @@
           const gLuma = luminanceAt(source, greenIndex);
           const bLuma = luminanceAt(source, blueIndex);
           const avg = (rLuma + gLuma + bLuma) / 3;
+          const soft = softLuma[rowBase + shiftedX];
 
-          const pal = mappedColor(avg, stops);
-          red = red * 0.22 + pal[0] * 0.78;
-          green = green * 0.22 + pal[1] * 0.78;
-          blue = blue * 0.22 + pal[2] * 0.78;
+          const liftShadow = chromeLiquid ? 0.22 + soft * 0.55 : avg;
+          const colorLuma = Math.max(0, Math.min(1, liftShadow * 0.7 + avg * 0.3));
+
+          const pal = mappedColor(colorLuma, stops);
+
+          const palWeight = 0.62 + prism * 0.25;
+          red = red * (1 - palWeight) + pal[0] * palWeight;
+          green = green * (1 - palWeight) + pal[1] * palWeight;
+          blue = blue * (1 - palWeight) + pal[2] * palWeight;
 
           if (prism > 0) {
-            const wavePhase = (avg * 6 + (x / width) * 3 + (y / height) * 2) * Math.PI;
-            red += Math.sin(wavePhase) * 28 * prism;
-            green += Math.sin(wavePhase + 2.094) * 28 * prism;
-            blue += Math.sin(wavePhase + 4.188) * 28 * prism;
+            const cloudPhase = soft * 8 + (x / width) * 1.5 + (y / height) * 1.5;
+            const iriR = (Math.sin(cloudPhase * Math.PI) * 0.5 + 0.5) * 36 * prism;
+            const iriG = (Math.sin(cloudPhase * Math.PI + 2.1) * 0.5 + 0.5) * 32 * prism;
+            const iriB = (Math.sin(cloudPhase * Math.PI + 4.2) * 0.5 + 0.5) * 42 * prism;
+            red += iriR * (0.4 + soft);
+            green += iriG * (0.4 + soft);
+            blue += iriB * (0.5 + soft);
           }
 
           if (chromeLiquid) {
-            const lift = (v) => {
-              const n = v / 255;
-              return (n < 0.5 ? 2 * n * n : 1 - Math.pow(-2 * n + 2, 2) / 2) * 255;
-            };
-            red = red * 0.65 + lift(red) * 0.35;
-            green = green * 0.65 + lift(green) * 0.35;
-            blue = blue * 0.65 + lift(blue) * 0.35;
-          }
-
-          if (pillarMap) {
-            const p = pillarMap[y * width + x];
-            if (p > 0.02) {
-              const hue = (x * 0.05 + y * 0.01) % 1;
-              red += p * (140 + Math.sin(hue * 6.28) * 60);
-              green += p * (140 + Math.sin(hue * 6.28 + 2.1) * 60);
-              blue += p * (160 + Math.sin(hue * 6.28 + 4.2) * 50);
-            }
+            const sheen = Math.pow(soft, 1.8) * 65;
+            red += sheen * 1.05;
+            green += sheen * 0.92;
+            blue += sheen * 1.15;
           }
 
           if (sparkle > 0) {
-            const localLuma = luma[y * width + x] || avg;
-            const glintChance = random() < 0.008 + sparkle * 0.035;
-            if (glintChance && localLuma > 0.35) {
-              const intensity = (localLuma - 0.35) * 2.2 * sparkle;
-              const starColor = random() > 0.5 ? [255, 240, 255] : [200, 245, 255];
-              red = red + (starColor[0] - red) * Math.min(1, intensity * 0.9) + intensity * 45;
-              green = green + (starColor[1] - green) * Math.min(1, intensity * 0.9) + intensity * 45;
-              blue = blue + (starColor[2] - blue) * Math.min(1, intensity * 0.9) + intensity * 55;
+            const local = luma[rowBase + shiftedX];
+            const diff = local - soft;
+            if (diff > 0.08 || (local > 0.58 && random() < sparkle * 0.04)) {
+              const intensity = Math.min(1.6, (diff * 4.5 + (local - 0.5)) * sparkle);
+              const cross = (x % 2 === 0 || y % 2 === 0 ? 1 : 0.35) * intensity;
+              red += cross * 95;
+              green += cross * 88;
+              blue += cross * 125;
+            }
+            if (random() < sparkle * 0.006 && soft > 0.28) {
+              const glint = random() > 0.5 ? [255, 230, 250] : [190, 245, 255];
+              red = red * 0.35 + glint[0] * 0.65;
+              green = green * 0.35 + glint[1] * 0.65;
+              blue = blue * 0.35 + glint[2] * 0.65;
             }
           }
         } else if (splitColors) {
@@ -463,9 +461,10 @@
         blue = (blue - 128) * edgeContrast + 128 - edgeInk;
 
         const noise = (random() - 0.5) * grain * 80;
-        const scanNoise = scanlines && random() < 0.002 + glitch * 0.004
-          ? (random() - 0.5) * glitch * 100
-          : 0;
+        const scanNoise =
+          scanlines && random() < 0.002 + glitch * 0.004
+            ? (random() - 0.5) * glitch * 100
+            : 0;
         const outputRed = clampByte((red + noise + scanNoise) * scanline);
         const outputGreen = clampByte((green + noise + scanNoise) * scanline);
         const outputBlue = clampByte((blue + noise + scanNoise) * scanline);
@@ -898,15 +897,24 @@
   document.getElementById("randomizeButton").addEventListener("click", () => {
     const paletteNames = [
       "natural",
-      "celestial-prism",
-      "liquid-chrome",
-      "aurora-dream",
+      "celestial-cloud",
+      "liquid-opal",
       "psychedelic-wrap",
       ...Object.keys(channelSplits),
-      ...Object.keys(palettes).filter(p => !["celestial-prism","liquid-chrome","aurora-dream"].includes(p)),
+      ...Object.keys(palettes).filter(
+        (p) => !["celestial-cloud", "liquid-opal"].includes(p)
+      ),
     ];
     controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
-    for (const range of [controls.glitchAmount, controls.edgeAmount, controls.wrapAmount, controls.grain, controls.prismAmount, controls.sparkleAmount, controls.pillarAmount]) {
+    for (const range of [
+      controls.glitchAmount,
+      controls.edgeAmount,
+      controls.wrapAmount,
+      controls.grain,
+      controls.prismAmount,
+      controls.sparkleAmount,
+      controls.pillarAmount,
+    ]) {
       range.value = String(18 + Math.floor(Math.random() * 83));
       range.dispatchEvent(new Event("input", { bubbles: true }));
     }
@@ -914,7 +922,7 @@
     controls.colorShift.dispatchEvent(new Event("input", { bubbles: true }));
     controls.negativeColors.checked = Math.random() > 0.82;
     controls.negativeColors.dispatchEvent(new Event("change", { bubbles: true }));
-    controls.scanlines.checked = Math.random() > 0.25;
+    controls.scanlines.checked = Math.random() > 0.65;
     controls.chromeLiquid.checked = Math.random() > 0.2;
     controls.chromeLiquid.dispatchEvent(new Event("change", { bubbles: true }));
     updatePaletteSwatches();
