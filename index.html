@@ -179,6 +179,25 @@
                   <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
                 </div>
 
+                <div class="slider-control">
+                  <label class="control-label" for="ghostInterval">
+                    <span>Ghost frame interval</span><output id="ghostIntervalValue">0</output>
+                  </label>
+                  <input id="ghostInterval" type="range" min="0" max="60" value="0" />
+                  <div class="range-ends"><span>FIRST ONLY</span><span>EVERY 60</span></div>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <span class="toggle-title">Rainbow ghost overlay</span>
+                    <span class="toggle-subtitle">Chroma sketch of frame(s) overlaid on video</span>
+                  </div>
+                  <label class="switch" aria-label="Toggle rainbow ghost overlay">
+                    <input id="ghostOverlay" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
                 <div class="toggle-row">
                   <div>
                     <span class="toggle-title">Negative colors</span>
@@ -257,4 +276,4 @@
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
-</html> 
+</html>
