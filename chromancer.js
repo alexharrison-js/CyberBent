@@ -4,8 +4,8 @@
   const MAX_IMAGE_EDGE = 1800;
   const MAX_FILE_SIZE = 200 * 1024 * 1024;
   const MAX_VIDEO_DURATION = 120;
-  const MAX_VIDEO_EDGE = 480;
-  const VIDEO_FRAME_RATE = 30;
+  const MAX_VIDEO_EDGE = 640;
+  const VIDEO_FRAME_RATE = 60;
 
   const palettes = {
     pink: [
@@ -166,7 +166,37 @@
     controlsToggle.textContent = visible ? "Hide controls" : "Show controls";
   }
 
+  function resetControlsToDefault() {
+    controls.palette.value = "natural";
+    const zeroSliders = [
+      controls.glitchAmount,
+      controls.edgeAmount,
+      controls.colorShift,
+      controls.wrapAmount,
+      controls.grain,
+      controls.prismAmount,
+      controls.sparkleAmount,
+      controls.pillarAmount,
+      controls.meltAmount,
+    ];
+    for (const range of zeroSliders) {
+      range.value = "0";
+      const outputId = range.id.replace("Amount", "").replace("glitch", "glitch").replace("edge", "edge").replace("colorShift", "colorShift").replace("wrap", "wrap").replace("grain", "grain").replace("prism", "prism").replace("sparkle", "sparkle").replace("pillar", "pillar").replace("melt", "melt") + "Value";
+      const output = document.getElementById(outputId);
+      if (output) updateRange(range, output);
+      range.style.setProperty("--range", "0%");
+    }
+    controls.smearAngle.value = "-90";
+    updateRange(controls.smearAngle, document.getElementById("smearAngleValue"));
+    controls.negativeColors.checked = false;
+    controls.scanlines.checked = false;
+    controls.chromeLiquid.checked = false;
+    controls.lightMask.checked = false;
+    updatePaletteSwatches();
+  }
+
   setControlsVisible(true);
+  resetControlsToDefault();
 
   function requestRender(newSeed = false) {
     if (newSeed) renderSeed = Math.random() * 0xffffffff;
@@ -264,6 +294,28 @@
     const splitColors = channelSplits[mode];
     const naturalColors = mode === "natural";
 
+    const nothingActive =
+      mode === "natural" &&
+      glitch === 0 &&
+      edgePunch === 0 &&
+      separation === 0 &&
+      wrap === 0 &&
+      grain === 0 &&
+      !negativeColors &&
+      !scanlines &&
+      prism === 0 &&
+      sparkle === 0 &&
+      pillar === 0 &&
+      melt === 0 &&
+      !chromeLiquid &&
+      !lightMask;
+
+    if (nothingActive) {
+      target.set(source);
+      targetContext.putImageData(output, 0, 0);
+      return output;
+    }
+
     const pixelCount = width * height;
     const luma = new Float32Array(pixelCount);
     const softLuma = new Float32Array(pixelCount);
@@ -314,7 +366,6 @@
       }
     }
 
-    // Precompute directional smear vectors (angle -1 = vertical, +1 = horizontal)
     const smearDirX = smearAngle;
     const smearDirY = 1 - Math.abs(smearAngle);
     const smearLen = Math.round(pillar * Math.min(width, height) * 0.16);
@@ -344,7 +395,6 @@
 
     const channelOffset = Math.round(separation * Math.min(42, width * 0.035));
 
-    // Precompute rainbow trail accumulator for light-smear modes
     const smearAccum =
       isAlgorithmic && (mode === "light-smear" || prism > 0.35)
         ? new Float32Array(pixelCount * 3)
@@ -409,7 +459,6 @@
           const soft = softLuma[rowBase + shiftedX] || 0;
           const edge = edgeMap ? edgeMap[y * width + shiftedX] : 0;
 
-          // 1. Chromatic prism peel: sample RGB shifted radially from bright areas
           if (prism > 0) {
             const peel = (1.5 + prism * 18) * (0.35 + localL * 0.9);
             const dirX = Math.cos((x * 0.02 + y * 0.02) + soft * 6) * peel;
@@ -428,7 +477,6 @@
             green = green * (1 - peelStrength) + gS * peelStrength + prism * edge * 35;
             blue = blue * (1 - peelStrength) + bS * peelStrength + prism * edge * 75;
 
-            // Prismatic rainbow tint peeling from bright highlights
             if (localL > 0.35) {
               const hue = ((x + y) * 0.012 + soft * 5) % 1;
               const rainbow = hueToRgb(hue);
@@ -439,7 +487,6 @@
             }
           }
 
-          // 2. Liquid ribbon contour striping (melted wavy dark/light bands)
           if (melt > 0) {
             const ribbonPhase = soft * 14 + Math.sin(x * 0.025 + y * 0.015) * 3;
             const ribbon = Math.sin(ribbonPhase * Math.PI);
@@ -449,7 +496,6 @@
             green *= band;
             blue *= band;
             if (ribbon < -0.4) {
-              // Dark liquid striations like glass/oil edges
               const darken = 1 + ribbon * melt * 0.55;
               red *= darken;
               green *= darken;
@@ -457,7 +503,6 @@
             }
           }
 
-          // 3. Add directional rainbow light smear trails
           if (smearAccum) {
             const sIdx = (y * width + x) * 3;
             red += smearAccum[sIdx] * (0.8 + pillar * 0.9);
@@ -465,7 +510,6 @@
             blue += smearAccum[sIdx + 2] * (0.8 + pillar * 0.9);
           }
 
-          // 4. Crystal glitter / bokeh sparkle field
           if (sparkle > 0) {
             const diff = localL - soft;
             const glint = diff > 0.06 || (localL > 0.5 && random() < sparkle * 0.05);
@@ -486,7 +530,6 @@
             }
           }
 
-          // 5. Deep black protection for light-smear mode so darks stay crisp black
           if (lightMask) {
             const crush = localL < 0.12 ? 0.35 + localL * 4 : 1;
             red *= crush;
@@ -655,6 +698,7 @@
       applyVideoButton.disabled = false;
       controlsToggle.hidden = false;
       setControlsVisible(true);
+      resetControlsToDefault();
       renderSeed = Math.random() * 0xffffffff;
       requestRender();
     };
@@ -847,7 +891,7 @@
 
       recorder = new MediaRecorder(stream, {
         mimeType: recorderType,
-        videoBitsPerSecond: 2500000,
+        videoBitsPerSecond: 4000000,
         audioBitsPerSecond: 128000,
       });
       const chunks = [];
@@ -884,7 +928,7 @@
       await new Promise((resolve, reject) => {
         const timeout = window.setTimeout(
           () => reject(new Error("Video rendering timed out. Try a shorter or smaller video.")),
-          video.duration * 3000 + 15000,
+          video.duration * 6000 + 15000,
         );
         const renderFrame = () => {
           try {
