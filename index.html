@@ -9,8 +9,8 @@
     />
     <meta name="theme-color" content="#11110f" />
     <title>CyberBent</title>
-    <link rel="stylesheet" href="chromancer.css" />
-    <script src="chromancer.js" defer></script>
+    <link rel="stylesheet" href="cyberbent.css" />
+    <script src="cyberbent.js" defer></script>
   </head>
   <body>
     <div class="page-shell">
@@ -56,26 +56,10 @@
               <div class="drag-overlay" id="dragOverlay" aria-hidden="true">
                 <span>LET IT GO ✳</span>
               </div>
-              <input
-                id="fileInput"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-              />
-              <input
-                id="videoInput"
-                type="file"
-                accept="video/mp4,video/quicktime,video/webm,video/x-m4v"
-                hidden
-              />
+              <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+              <input id="videoInput" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" hidden />
               <div class="preview-stamp" id="previewStamp" hidden>CHROMATIC<br />INTERFERENCE</div>
-              <button
-                class="controls-toggle"
-                id="controlsToggle"
-                type="button"
-                aria-controls="controlPanel"
-                aria-expanded="true"
-              >
+              <button class="controls-toggle" id="controlsToggle" type="button" aria-controls="controlPanel" aria-expanded="true">
                 Hide controls
               </button>
               <aside class="control-panel" id="controlPanel" aria-label="Effect controls">
@@ -92,7 +76,7 @@
                 </label>
                 <div class="select-wrap">
                   <select id="paletteSelect">
-                    <option value="natural">No color filter · natural RGB</option>
+                    <option value="natural" selected>No color filter · natural RGB</option>
                     <option value="prism-peel">Prism peel · chromatic dispersion</option>
                     <option value="light-smear">Light smear · directional streaks</option>
                     <option value="crystal-glitter">Crystal glitter · bokeh dust</option>
@@ -117,9 +101,9 @@
 
                 <div class="slider-control">
                   <label class="control-label" for="glitchAmount">
-                    <span>Horizontal tearing</span><output id="glitchValue">48</output>
+                    <span>Horizontal tearing</span><output id="glitchValue">0</output>
                   </label>
-                  <input id="glitchAmount" type="range" min="0" max="100" value="48" />
+                  <input id="glitchAmount" type="range" min="0" max="100" value="0" />
                   <div class="range-ends"><span>CLEAN</span><span>TEARING</span></div>
                 </div>
 
@@ -141,57 +125,57 @@
 
                 <div class="slider-control">
                   <label class="control-label" for="colorShift">
-                    <span>RGB separation</span><output id="colorShiftValue">72</output>
+                    <span>RGB separation</span><output id="colorShiftValue">0</output>
                   </label>
-                  <input id="colorShift" type="range" min="0" max="500" value="72" />
+                  <input id="colorShift" type="range" min="0" max="500" value="0" />
                   <div class="range-ends"><span>ALIGNED</span><span>PRISMATIC</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="prismAmount">
-                    <span>Prism dispersion peel</span><output id="prismValue">75</output>
+                    <span>Prism dispersion peel</span><output id="prismValue">0</output>
                   </label>
-                  <input id="prismAmount" type="range" min="0" max="100" value="75" />
+                  <input id="prismAmount" type="range" min="0" max="100" value="0" />
                   <div class="range-ends"><span>NONE</span><span>RAINBOW PEEL</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="sparkleAmount">
-                    <span>Glitter &amp; star sparkle</span><output id="sparkleValue">80</output>
+                    <span>Glitter &amp; star sparkle</span><output id="sparkleValue">0</output>
                   </label>
-                  <input id="sparkleAmount" type="range" min="0" max="100" value="80" />
+                  <input id="sparkleAmount" type="range" min="0" max="100" value="0" />
                   <div class="range-ends"><span>MATTE</span><span>SPARKLING</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="pillarAmount">
-                    <span>Light smear / streak length</span><output id="pillarValue">65</output>
+                    <span>Light smear / streak length</span><output id="pillarValue">0</output>
                   </label>
-                  <input id="pillarAmount" type="range" min="0" max="100" value="65" />
+                  <input id="pillarAmount" type="range" min="0" max="100" value="0" />
                   <div class="range-ends"><span>SHORT</span><span>LONG TRAILS</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="smearAngle">
-                    <span>Smear direction</span><output id="smearAngleValue">0</output>
+                    <span>Smear direction</span><output id="smearAngleValue">-90</output>
                   </label>
-                  <input id="smearAngle" type="range" min="-90" max="90" value="0" />
+                  <input id="smearAngle" type="range" min="-90" max="90" value="-90" />
                   <div class="range-ends"><span>VERTICAL</span><span>HORIZONTAL</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="meltAmount">
-                    <span>Liquid melt / ribbon warp</span><output id="meltValue">45</output>
+                    <span>Liquid melt / ribbon warp</span><output id="meltValue">0</output>
                   </label>
-                  <input id="meltAmount" type="range" min="0" max="100" value="45" />
+                  <input id="meltAmount" type="range" min="0" max="100" value="0" />
                   <div class="range-ends"><span>SHARP</span><span>MELTED</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="grain">
-                    <span>Signal grain</span><output id="grainValue">30</output>
+                    <span>Signal grain</span><output id="grainValue">0</output>
                   </label>
-                  <input id="grain" type="range" min="0" max="100" value="30" />
+                  <input id="grain" type="range" min="0" max="100" value="0" />
                   <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
                 </div>
 
@@ -223,7 +207,7 @@
                     <span class="toggle-subtitle">Softens harsh darks into pastel silver</span>
                   </div>
                   <label class="switch" aria-label="Toggle dreamy diffusion">
-                    <input id="chromeLiquid" type="checkbox" checked />
+                    <input id="chromeLiquid" type="checkbox" />
                     <span class="switch-track"></span>
                   </label>
                 </div>
@@ -234,7 +218,7 @@
                     <span class="toggle-subtitle">Only smear bright light, keep darks deep</span>
                   </div>
                   <label class="switch" aria-label="Toggle dark-mask light trails">
-                    <input id="lightMask" type="checkbox" checked />
+                    <input id="lightMask" type="checkbox" />
                     <span class="switch-track"></span>
                   </label>
                 </div>
