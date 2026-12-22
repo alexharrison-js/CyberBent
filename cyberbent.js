@@ -106,6 +106,7 @@
     meltAmount: document.getElementById("meltAmount"),
     chromeLiquid: document.getElementById("chromeLiquid"),
     lightMask: document.getElementById("lightMask"),
+    ghostOverlay: document.getElementById("ghostOverlay") || null,
   };
 
   const videoInput = document.getElementById("videoInput");
@@ -121,7 +122,6 @@
   let interactionTimer = null;
   let toastTimer;
 
-  // Cached spatial maps
   let cachedMapsKey = "";
   let cachedLuma = null;
   let cachedSoftLuma = null;
@@ -203,6 +203,7 @@
     controls.scanlines.checked = false;
     controls.chromeLiquid.checked = false;
     controls.lightMask.checked = false;
+    if (controls.ghostOverlay) controls.ghostOverlay.checked = true;
     updatePaletteSwatches();
   }
 
@@ -305,6 +306,82 @@
       chromeLiquid: controls.chromeLiquid.checked,
       lightMask: controls.lightMask.checked,
     };
+  }
+
+  // ---- Builds a transparent "chroma rainbow sketch" from any ImageData ----
+  function buildRainbowGhostCanvas(width, height, pixels, strength = 1) {
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = width;
+    outCanvas.height = height;
+    const outCtx = outCanvas.getContext("2d");
+    const outImg = outCtx.createImageData(width, height);
+    const src = pixels.data;
+    const dst = outImg.data;
+
+    const pixelCount = width * height;
+    const luma = new Float32Array(pixelCount);
+    const soft = new Float32Array(pixelCount);
+    for (let i = 0; i < pixelCount; i++) {
+      luma[i] = luminanceAt(src, i * 4);
+    }
+
+    // Fast horizontal blur for soft edge/contour detection
+    const r = Math.max(1, Math.round(Math.min(width, height) * 0.006));
+    const tmp = new Float32Array(pixelCount);
+    for (let y = 0; y < height; y++) {
+      const row = y * width;
+      for (let x = 0; x < width; x++) {
+        let sum = 0;
+        let count = 0;
+        for (let dx = -r; dx <= r; dx += 2) {
+          const xx = Math.max(0, Math.min(width - 1, x + dx));
+          sum += luma[row + xx];
+          count++;
+        }
+        tmp[row + x] = sum / count;
+      }
+    }
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let sum = 0;
+        let count = 0;
+        for (let dy = -r; dy <= r; dy += 2) {
+          const yy = Math.max(0, Math.min(height - 1, y + dy));
+          sum += tmp[yy * width + x];
+          count++;
+        }
+        soft[y * width + x] = sum / count;
+      }
+    }
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        const base = idx * 4;
+        const l = luma[idx];
+        const s = soft[idx];
+        const edge = Math.min(1, Math.abs(l - s) * 6 + Math.abs(l - (luma[Math.max(0, idx - 1)] || l)) * 3);
+
+        // Rainbow hue sweeps based on position + local brightness + soft cloud contour
+        const hue = ((x / width) * 0.85 + (y / height) * 0.55 + s * 1.6 + l * 0.8) % 1;
+        const rainbow = hueToRgb(hue);
+
+        // Transparent sketch: bright contours & highlights get stronger chroma lines,
+        // flat dark areas stay nearly transparent so the moving video shows through.
+        const contour = Math.pow(edge, 0.85) * 1.35;
+        const highlight = Math.pow(l, 2.2) * 0.75;
+        const alpha = Math.max(0, Math.min(0.85, (contour + highlight) * 0.65 * strength));
+
+        // Pure chroma / rainbow color (slightly boosted saturation)
+        dst[base] = clampByte(rainbow[0] * 1.05 + edge * 60);
+        dst[base + 1] = clampByte(rainbow[1] * 1.05 + edge * 45);
+        dst[base + 2] = clampByte(rainbow[2] * 1.15 + edge * 85);
+        dst[base + 3] = Math.round(alpha * 255);
+      }
+    }
+
+    outCtx.putImageData(outImg, 0, 0);
+    return outCanvas;
   }
 
   function getCachedMaps(width, height, source, settings, seed) {
@@ -876,7 +953,7 @@
     const video = document.createElement("video");
     const outputBaseName = file.name.replace(/\.[^.]+$/, "") || "video";
     const disabledControls = [
-      ...Object.values(controls),
+      ...Object.values(controls).filter(Boolean),
       document.getElementById("randomizeButton"),
       document.getElementById("downloadButton"),
     ];
@@ -995,6 +1072,28 @@
       recorder.start(250);
       video.currentTime = 0;
       video.playbackRate = 0.5;
+
+      // Capture the first frame and pre-build the rainbow ghost overlay ONCE
+      setVideoProgress("Building rainbow ghost overlay…", 0);
+      await new Promise((resolve) => {
+        const seekToZero = () => {
+          if (video.readyState >= 2) {
+            resolve();
+          } else {
+            video.addEventListener("loadeddata", () => resolve(), { once: true });
+          }
+        };
+        if (video.readyState >= 2) seekToZero();
+        else video.addEventListener("loadeddata", seekToZero, { once: true });
+      });
+
+      inputContext.drawImage(video, 0, 0, width, height);
+      const firstFramePixels = inputContext.getImageData(0, 0, width, height);
+      const useGhost = controls.ghostOverlay ? controls.ghostOverlay.checked : true;
+      const ghostCanvas = useGhost
+        ? buildRainbowGhostCanvas(width, height, firstFramePixels, 1.15)
+        : null;
+
       try {
         await video.play();
       } catch (playError) {
@@ -1009,6 +1108,7 @@
       let reusableOutput = null;
       let lastProgress = -1;
       const videoTrack = stream.getVideoTracks()[0];
+
       await new Promise((resolve, reject) => {
         const timeout = window.setTimeout(
           () => reject(new Error("Video rendering timed out. Try a shorter or smaller video.")),
@@ -1026,6 +1126,19 @@
                 videoSeed,
                 reusableOutput,
               );
+
+              // Composite the cached transparent rainbow ghost over the live filtered frame
+              if (ghostCanvas) {
+                outputContext.save();
+                outputContext.globalCompositeOperation = "screen";
+                outputContext.globalAlpha = 0.72;
+                outputContext.drawImage(ghostCanvas, 0, 0, width, height);
+                outputContext.globalCompositeOperation = "lighter";
+                outputContext.globalAlpha = 0.25;
+                outputContext.drawImage(ghostCanvas, 0, 0, width, height);
+                outputContext.restore();
+              }
+
               videoTrack.requestFrame?.();
               nextFrameTime = video.currentTime + (1 / VIDEO_FRAME_RATE) * 0.5;
               const progress = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
@@ -1173,6 +1286,9 @@
   controls.scanlines.addEventListener("change", () => requestRender(false, true));
   controls.chromeLiquid.addEventListener("change", () => requestRender(false, true));
   controls.lightMask.addEventListener("change", () => requestRender(false, true));
+  if (controls.ghostOverlay) {
+    controls.ghostOverlay.addEventListener("change", () => requestRender(false, true));
+  }
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
