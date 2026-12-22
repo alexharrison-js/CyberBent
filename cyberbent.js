@@ -4,8 +4,8 @@
   const MAX_IMAGE_EDGE = 1800;
   const MAX_FILE_SIZE = 200 * 1024 * 1024;
   const MAX_VIDEO_DURATION = 120;
-  const MAX_VIDEO_EDGE = 640;
-  const VIDEO_FRAME_RATE = 60;
+  const MAX_VIDEO_EDGE = 480;
+  const VIDEO_FRAME_RATE = 30;
 
   const palettes = {
     pink: [
@@ -86,6 +86,10 @@
   const sourceCanvas = document.createElement("canvas");
   const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
 
+  const previewCanvas = document.createElement("canvas");
+  const previewContext = previewCanvas.getContext("2d", { willReadFrequently: true });
+  let previewPixels = null;
+
   const controls = {
     palette: document.getElementById("paletteSelect"),
     glitchAmount: document.getElementById("glitchAmount"),
@@ -113,7 +117,17 @@
   let imageUrl = null;
   let renderSeed = Math.random() * 0xffffffff;
   let renderQueued = false;
+  let isInteracting = false;
+  let interactionTimer = null;
   let toastTimer;
+
+  // Cached spatial maps
+  let cachedMapsKey = "";
+  let cachedLuma = null;
+  let cachedSoftLuma = null;
+  let cachedEdgeMap = null;
+  let cachedSmearKey = "";
+  let cachedSmearAccum = null;
 
   function showToast(message) {
     const toast = document.getElementById("toast");
@@ -168,23 +182,20 @@
 
   function resetControlsToDefault() {
     controls.palette.value = "natural";
-    const zeroSliders = [
-      controls.glitchAmount,
-      controls.edgeAmount,
-      controls.colorShift,
-      controls.wrapAmount,
-      controls.grain,
-      controls.prismAmount,
-      controls.sparkleAmount,
-      controls.pillarAmount,
-      controls.meltAmount,
+    const pairs = [
+      [controls.glitchAmount, "glitchValue"],
+      [controls.edgeAmount, "edgeValue"],
+      [controls.colorShift, "colorShiftValue"],
+      [controls.wrapAmount, "wrapValue"],
+      [controls.grain, "grainValue"],
+      [controls.prismAmount, "prismValue"],
+      [controls.sparkleAmount, "sparkleValue"],
+      [controls.pillarAmount, "pillarValue"],
+      [controls.meltAmount, "meltValue"],
     ];
-    for (const range of zeroSliders) {
+    for (const [range, outputId] of pairs) {
       range.value = "0";
-      const outputId = range.id.replace("Amount", "").replace("glitch", "glitch").replace("edge", "edge").replace("colorShift", "colorShift").replace("wrap", "wrap").replace("grain", "grain").replace("prism", "prism").replace("sparkle", "sparkle").replace("pillar", "pillar").replace("melt", "melt") + "Value";
-      const output = document.getElementById(outputId);
-      if (output) updateRange(range, output);
-      range.style.setProperty("--range", "0%");
+      updateRange(range, document.getElementById(outputId));
     }
     controls.smearAngle.value = "-90";
     updateRange(controls.smearAngle, document.getElementById("smearAngleValue"));
@@ -198,14 +209,44 @@
   setControlsVisible(true);
   resetControlsToDefault();
 
-  function requestRender(newSeed = false) {
+  function requestRender(newSeed = false, immediateFull = false) {
     if (newSeed) renderSeed = Math.random() * 0xffffffff;
     if (!sourcePixels || renderQueued) return;
     renderQueued = true;
     window.requestAnimationFrame(() => {
       renderQueued = false;
-      renderImage();
+      if (immediateFull || !isInteracting) {
+        renderImage();
+      } else {
+        renderPreviewLowRes();
+      }
     });
+  }
+
+  function renderPreviewLowRes() {
+    const src = sourcePixels;
+    if (!src) return;
+    const maxEdge = 640;
+    const scale = Math.min(1, maxEdge / Math.max(src.width, src.height));
+    const w = Math.max(1, Math.round(src.width * scale));
+    const h = Math.max(1, Math.round(src.height * scale));
+
+    if (previewCanvas.width !== w || previewCanvas.height !== h || !previewPixels) {
+      previewCanvas.width = w;
+      previewCanvas.height = h;
+      const tmp = document.createElement("canvas");
+      tmp.width = w;
+      tmp.height = h;
+      const tmpCtx = tmp.getContext("2d");
+      tmpCtx.drawImage(sourceCanvas, 0, 0, w, h);
+      previewPixels = tmpCtx.getImageData(0, 0, w, h);
+    }
+
+    renderImage(previewContext, previewPixels, getEffectSettings(), renderSeed, null);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(previewCanvas, 0, 0, canvas.width, canvas.height);
   }
 
   function randomGenerator(seed) {
@@ -266,6 +307,86 @@
     };
   }
 
+  function getCachedMaps(width, height, source, settings, seed) {
+    const key = `${width}x${height}:${settings.palette}:${settings.melt > 0 ? 1 : 0}:${settings.edgePunch > 0 ? 1 : 0}:${seed}`;
+    if (key === cachedMapsKey && cachedLuma) {
+      return { luma: cachedLuma, softLuma: cachedSoftLuma, edgeMap: cachedEdgeMap };
+    }
+
+    const pixelCount = width * height;
+    const luma = new Float32Array(pixelCount);
+    const softLuma = new Float32Array(pixelCount);
+    const edgeMap =
+      settings.edgePunch > 0 ||
+      ["prism-peel", "light-smear", "crystal-glitter", "liquid-ribbon"].includes(settings.palette) ||
+      ((settings.palette === "celestial-cloud" || settings.palette === "liquid-opal") && settings.melt > 0)
+        ? new Float32Array(pixelCount)
+        : null;
+
+    for (let i = 0; i < pixelCount; i++) {
+      luma[i] = luminanceAt(source, i * 4);
+    }
+
+    const isCelestial = settings.palette === "celestial-cloud" || settings.palette === "liquid-opal";
+    const isAlgorithmic = ["prism-peel", "light-smear", "crystal-glitter", "liquid-ribbon"].includes(settings.palette);
+
+    if (isCelestial || isAlgorithmic) {
+      const r = Math.max(1, Math.round(Math.min(width, height) * 0.008));
+      const tmp = new Float32Array(pixelCount);
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          let sum = 0;
+          let count = 0;
+          for (let dx = -r; dx <= r; dx += 2) {
+            const xx = Math.max(0, Math.min(width - 1, x + dx));
+            sum += luma[row + xx];
+            count++;
+          }
+          tmp[row + x] = sum / count;
+        }
+      }
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          let sum = 0;
+          let count = 0;
+          for (let dy = -r; dy <= r; dy += 2) {
+            const yy = Math.max(0, Math.min(height - 1, y + dy));
+            sum += tmp[yy * width + x];
+            count++;
+          }
+          softLuma[row + x] = sum / count;
+        }
+      }
+    } else {
+      softLuma.set(luma);
+    }
+
+    if (edgeMap) {
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        const above = Math.max(0, y - 1) * width;
+        const below = Math.min(height - 1, y + 1) * width;
+        for (let x = 0; x < width; x++) {
+          const index = row + x;
+          const left = row + Math.max(0, x - 1);
+          const right = row + Math.min(width - 1, x + 1);
+          const gradient =
+            Math.abs(luma[right] - luma[left]) +
+            Math.abs(luma[below + x] - luma[above + x]);
+          edgeMap[index] = Math.min(1, gradient * 2.4);
+        }
+      }
+    }
+
+    cachedMapsKey = key;
+    cachedLuma = luma;
+    cachedSoftLuma = softLuma;
+    cachedEdgeMap = edgeMap;
+    return { luma, softLuma, edgeMap };
+  }
+
   function renderImage(
     targetContext = context,
     pixels = sourcePixels,
@@ -316,59 +437,48 @@
       return output;
     }
 
+    const { luma, softLuma, edgeMap } = getCachedMaps(width, height, source, settings, seed);
     const pixelCount = width * height;
-    const luma = new Float32Array(pixelCount);
-    const softLuma = new Float32Array(pixelCount);
-    const edgeMap =
-      edgePunch > 0 || isAlgorithmic || (isCelestial && melt > 0)
-        ? new Float32Array(pixelCount)
-        : null;
-
-    for (let i = 0; i < pixelCount; i++) {
-      luma[i] = luminanceAt(source, i * 4);
-    }
-
-    if (isCelestial || isAlgorithmic) {
-      const r = Math.max(1, Math.round(Math.min(width, height) * 0.01));
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          let sum = 0;
-          let count = 0;
-          for (let dy = -r; dy <= r; dy += 2) {
-            const yy = Math.max(0, Math.min(height - 1, y + dy));
-            for (let dx = -r; dx <= r; dx += 2) {
-              const xx = Math.max(0, Math.min(width - 1, x + dx));
-              sum += luma[yy * width + xx];
-              count++;
-            }
-          }
-          softLuma[y * width + x] = sum / count;
-        }
-      }
-    } else {
-      softLuma.set(luma);
-    }
-
-    if (edgeMap) {
-      for (let y = 0; y < height; y++) {
-        const row = y * width;
-        const above = Math.max(0, y - 1) * width;
-        const below = Math.min(height - 1, y + 1) * width;
-        for (let x = 0; x < width; x++) {
-          const index = row + x;
-          const left = row + Math.max(0, x - 1);
-          const right = row + Math.min(width - 1, x + 1);
-          const gradient =
-            Math.abs(luma[right] - luma[left]) +
-            Math.abs(luma[below + x] - luma[above + x]);
-          edgeMap[index] = Math.min(1, gradient * 2.4);
-        }
-      }
-    }
 
     const smearDirX = smearAngle;
     const smearDirY = 1 - Math.abs(smearAngle);
     const smearLen = Math.round(pillar * Math.min(width, height) * 0.16);
+
+    let smearAccum = null;
+    if (isAlgorithmic && (mode === "light-smear" || prism > 0.35)) {
+      const smearKey = `${width}x${height}:${mode}:${pillar}:${smearAngle}:${lightMask ? 1 : 0}:${seed}`;
+      if (smearKey === cachedSmearKey && cachedSmearAccum) {
+        smearAccum = cachedSmearAccum;
+      } else if (smearLen > 2) {
+        smearAccum = new Float32Array(pixelCount * 3);
+        const steps = 6;
+        const stepX = (smearDirX * smearLen) / steps;
+        const stepY = (smearDirY * smearLen) / steps;
+        for (let y = 0; y < height; y += 2) {
+          for (let x = 0; x < width; x += 2) {
+            const idx = y * width + x;
+            const l = luma[idx];
+            if (l < 0.32) continue;
+            const weight = Math.pow(l - 0.32, 1.6) * (lightMask ? 1 : 0.6);
+            if (weight < 0.01) continue;
+            const hue = ((x / width) * 0.7 + (y / height) * 0.9 + l * 1.4) % 1;
+            const rgb = hueToRgb(hue);
+            for (let s = 1; s <= steps; s++) {
+              const falloff = (1 - s / steps) * (1 - s / steps) * weight;
+              const sx = Math.round(x + stepX * s);
+              const sy = Math.round(y + stepY * s);
+              if (sx < 0 || sx >= width || sy < 0 || sy >= height) continue;
+              const sIdx = (sy * width + sx) * 3;
+              smearAccum[sIdx] += rgb[0] * falloff;
+              smearAccum[sIdx + 1] += rgb[1] * falloff;
+              smearAccum[sIdx + 2] += rgb[2] * falloff;
+            }
+          }
+        }
+        cachedSmearKey = smearKey;
+        cachedSmearAccum = smearAccum;
+      }
+    }
 
     const random = randomGenerator(seed);
     const rowOffsets = new Int16Array(height);
@@ -394,36 +504,6 @@
     }
 
     const channelOffset = Math.round(separation * Math.min(42, width * 0.035));
-
-    const smearAccum =
-      isAlgorithmic && (mode === "light-smear" || prism > 0.35)
-        ? new Float32Array(pixelCount * 3)
-        : null;
-
-    if (smearAccum && smearLen > 2) {
-      const steps = 12;
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const idx = y * width + x;
-          const l = luma[idx];
-          if (l < 0.28) continue;
-          const weight = Math.pow(l - 0.28, 1.6) * (lightMask ? 1 : 0.6);
-          const hue = ((x / width) * 0.7 + (y / height) * 0.9 + l * 1.4) % 1;
-          const rgb = hueToRgb(hue);
-          for (let s = 1; s <= steps; s++) {
-            const t = s / steps;
-            const falloff = (1 - t) * (1 - t) * weight;
-            const sx = Math.round(x + smearDirX * smearLen * t);
-            const sy = Math.round(y + smearDirY * smearLen * t);
-            if (sx < 0 || sx >= width || sy < 0 || sy >= height) continue;
-            const sIdx = (sy * width + sx) * 3;
-            smearAccum[sIdx] += rgb[0] * falloff * 0.55;
-            smearAccum[sIdx + 1] += rgb[1] * falloff * 0.55;
-            smearAccum[sIdx + 2] += rgb[2] * falloff * 0.55;
-          }
-        }
-      }
-    }
 
     for (let y = 0; y < height; y++) {
       const scanline = scanlines && y % 4 === 0 ? 0.95 : 1;
@@ -686,6 +766,9 @@
       canvas.height = height;
       sourceContext.drawImage(image, 0, 0, width, height);
       sourcePixels = sourceContext.getImageData(0, 0, width, height);
+      previewPixels = null;
+      cachedMapsKey = "";
+      cachedSmearKey = "";
       imageName = file.name.replace(/\.[^.]+$/, "") || "photo";
       canvas.hidden = false;
       document.getElementById("emptyState").hidden = true;
@@ -700,7 +783,7 @@
       setControlsVisible(true);
       resetControlsToDefault();
       renderSeed = Math.random() * 0xffffffff;
-      requestRender();
+      requestRender(false, true);
     };
     image.onerror = () => {
       URL.revokeObjectURL(nextUrl);
@@ -891,7 +974,7 @@
 
       recorder = new MediaRecorder(stream, {
         mimeType: recorderType,
-        videoBitsPerSecond: 4000000,
+        videoBitsPerSecond: 2500000,
         audioBitsPerSecond: 128000,
       });
       const chunks = [];
@@ -911,6 +994,7 @@
       recordingResult.catch(() => {});
       recorder.start(250);
       video.currentTime = 0;
+      video.playbackRate = 0.5;
       try {
         await video.play();
       } catch (playError) {
@@ -943,7 +1027,7 @@
                 reusableOutput,
               );
               videoTrack.requestFrame?.();
-              nextFrameTime = video.currentTime + 1 / VIDEO_FRAME_RATE;
+              nextFrameTime = video.currentTime + (1 / VIDEO_FRAME_RATE) * 0.5;
               const progress = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
               if (progress !== lastProgress) {
                 videoProgress.value = progress;
@@ -1065,19 +1149,30 @@
     const range = document.getElementById(id);
     updateRange(range, document.getElementById(outputId));
     range.addEventListener("input", () => {
+      isInteracting = true;
       updateRange(range, document.getElementById(outputId));
       requestRender();
+      window.clearTimeout(interactionTimer);
+      interactionTimer = window.setTimeout(() => {
+        isInteracting = false;
+        requestRender(false, true);
+      }, 220);
+    });
+    range.addEventListener("change", () => {
+      isInteracting = false;
+      window.clearTimeout(interactionTimer);
+      requestRender(false, true);
     });
   }
 
   controls.palette.addEventListener("change", () => {
     updatePaletteSwatches();
-    requestRender();
+    requestRender(false, true);
   });
-  controls.negativeColors.addEventListener("change", () => requestRender());
-  controls.scanlines.addEventListener("change", () => requestRender());
-  controls.chromeLiquid.addEventListener("change", () => requestRender());
-  controls.lightMask.addEventListener("change", () => requestRender());
+  controls.negativeColors.addEventListener("change", () => requestRender(false, true));
+  controls.scanlines.addEventListener("change", () => requestRender(false, true));
+  controls.chromeLiquid.addEventListener("change", () => requestRender(false, true));
+  controls.lightMask.addEventListener("change", () => requestRender(false, true));
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
@@ -1121,7 +1216,7 @@
     controls.lightMask.checked = Math.random() > 0.2;
     controls.lightMask.dispatchEvent(new Event("change", { bubbles: true }));
     updatePaletteSwatches();
-    requestRender(true);
+    requestRender(true, true);
     showToast("New frequencies found ✳");
   });
 
