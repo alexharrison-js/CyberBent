@@ -411,4 +411,705 @@
 
           // 1. Chromatic prism peel: sample RGB shifted radially from bright areas
           if (prism > 0) {
-            const peel = (1.5 + prism * 18) * (0.35 + localL * 0
+            const peel = (1.5 + prism * 18) * (0.35 + localL * 0.9);
+            const dirX = Math.cos((x * 0.02 + y * 0.02) + soft * 6) * peel;
+            const dirY = Math.sin((x * 0.02 - y * 0.02) + soft * 6) * peel;
+            const pxR = Math.max(0, Math.min(width - 1, Math.round(sampleX + dirX + channelOffset * 1.5)));
+            const pyR = Math.max(0, Math.min(height - 1, Math.round(sampleY + dirY)));
+            const pxG = Math.max(0, Math.min(width - 1, Math.round(sampleX + dirX * 0.4)));
+            const pyG = Math.max(0, Math.min(height - 1, Math.round(sampleY + dirY * 0.4)));
+            const pxB = Math.max(0, Math.min(width - 1, Math.round(sampleX - dirX - channelOffset * 1.5)));
+            const pyB = Math.max(0, Math.min(height - 1, Math.round(sampleY - dirY)));
+            const rS = source[(pyR * width + pxR) * 4];
+            const gS = source[(pyG * width + pxG) * 4 + 1];
+            const bS = source[(pyB * width + pxB) * 4 + 2];
+            const peelStrength = prism * (0.45 + edge * 0.55);
+            red = red * (1 - peelStrength) + rS * peelStrength + prism * edge * 45;
+            green = green * (1 - peelStrength) + gS * peelStrength + prism * edge * 35;
+            blue = blue * (1 - peelStrength) + bS * peelStrength + prism * edge * 75;
+
+            // Prismatic rainbow tint peeling from bright highlights
+            if (localL > 0.35) {
+              const hue = ((x + y) * 0.012 + soft * 5) % 1;
+              const rainbow = hueToRgb(hue);
+              const rainbowMix = prism * Math.pow(localL, 1.3) * 0.55;
+              red += rainbow[0] * rainbowMix;
+              green += rainbow[1] * rainbowMix;
+              blue += rainbow[2] * rainbowMix;
+            }
+          }
+
+          // 2. Liquid ribbon contour striping (melted wavy dark/light bands)
+          if (melt > 0) {
+            const ribbonPhase = soft * 14 + Math.sin(x * 0.025 + y * 0.015) * 3;
+            const ribbon = Math.sin(ribbonPhase * Math.PI);
+            const ribbonAmt = melt * 0.32;
+            const band = 1 + ribbon * ribbonAmt;
+            red *= band;
+            green *= band;
+            blue *= band;
+            if (ribbon < -0.4) {
+              // Dark liquid striations like glass/oil edges
+              const darken = 1 + ribbon * melt * 0.55;
+              red *= darken;
+              green *= darken;
+              blue *= darken;
+            }
+          }
+
+          // 3. Add directional rainbow light smear trails
+          if (smearAccum) {
+            const sIdx = (y * width + x) * 3;
+            red += smearAccum[sIdx] * (0.8 + pillar * 0.9);
+            green += smearAccum[sIdx + 1] * (0.8 + pillar * 0.9);
+            blue += smearAccum[sIdx + 2] * (0.8 + pillar * 0.9);
+          }
+
+          // 4. Crystal glitter / bokeh sparkle field
+          if (sparkle > 0) {
+            const diff = localL - soft;
+            const glint = diff > 0.06 || (localL > 0.5 && random() < sparkle * 0.05);
+            if (glint) {
+              const intensity = Math.min(1.8, (diff * 5 + localL * 0.8) * sparkle);
+              const isCross = x % 3 === 0 || y % 3 === 0 ? 1 : 0.25;
+              const starTint = random() > 0.45 ? [255, 240, 255] : [185, 245, 255];
+              red += starTint[0] * intensity * isCross * 0.55;
+              green += starTint[1] * intensity * isCross * 0.55;
+              blue += starTint[2] * intensity * isCross * 0.65;
+            }
+            if (random() < sparkle * 0.012 * (0.3 + localL)) {
+              const crystal = hueToRgb(random());
+              const cMix = 0.55 * sparkle * (0.4 + localL);
+              red = red * (1 - cMix) + crystal[0] * cMix;
+              green = green * (1 - cMix) + crystal[1] * cMix;
+              blue = blue * (1 - cMix) + crystal[2] * cMix;
+            }
+          }
+
+          // 5. Deep black protection for light-smear mode so darks stay crisp black
+          if (lightMask) {
+            const crush = localL < 0.12 ? 0.35 + localL * 4 : 1;
+            red *= crush;
+            green *= crush;
+            blue *= crush;
+          }
+        } else if (isCelestial) {
+          const rLuma = luminanceAt(source, redIndex);
+          const gLuma = luminanceAt(source, greenIndex);
+          const bLuma = luminanceAt(source, blueIndex);
+          const avg = (rLuma + gLuma + bLuma) / 3;
+          const soft = softLuma[rowBase + shiftedX];
+
+          const liftShadow = chromeLiquid ? 0.22 + soft * 0.55 : avg;
+          const colorLuma = Math.max(0, Math.min(1, liftShadow * 0.7 + avg * 0.3));
+          const pal = mappedColor(colorLuma, stops);
+          const palWeight = 0.62 + prism * 0.25;
+          red = red * (1 - palWeight) + pal[0] * palWeight;
+          green = green * (1 - palWeight) + pal[1] * palWeight;
+          blue = blue * (1 - palWeight) + pal[2] * palWeight;
+
+          if (prism > 0) {
+            const cloudPhase = soft * 8 + (x / width) * 1.5 + (y / height) * 1.5;
+            const iriR = (Math.sin(cloudPhase * Math.PI) * 0.5 + 0.5) * 36 * prism;
+            const iriG = (Math.sin(cloudPhase * Math.PI + 2.1) * 0.5 + 0.5) * 32 * prism;
+            const iriB = (Math.sin(cloudPhase * Math.PI + 4.2) * 0.5 + 0.5) * 42 * prism;
+            red += iriR * (0.4 + soft);
+            green += iriG * (0.4 + soft);
+            blue += iriB * (0.5 + soft);
+          }
+
+          if (chromeLiquid) {
+            const sheen = Math.pow(soft, 1.8) * 65;
+            red += sheen * 1.05;
+            green += sheen * 0.92;
+            blue += sheen * 1.15;
+          }
+
+          if (sparkle > 0) {
+            const local = luma[rowBase + shiftedX];
+            const diff = local - soft;
+            if (diff > 0.08 || (local > 0.58 && random() < sparkle * 0.04)) {
+              const intensity = Math.min(1.6, (diff * 4.5 + (local - 0.5)) * sparkle);
+              const cross = (x % 2 === 0 || y % 2 === 0 ? 1 : 0.35) * intensity;
+              red += cross * 95;
+              green += cross * 88;
+              blue += cross * 125;
+            }
+            if (random() < sparkle * 0.006 && soft > 0.28) {
+              const glint = random() > 0.5 ? [255, 230, 250] : [190, 245, 255];
+              red = red * 0.35 + glint[0] * 0.65;
+              green = green * 0.35 + glint[1] * 0.65;
+              blue = blue * 0.35 + glint[2] * 0.65;
+            }
+          }
+        } else if (splitColors) {
+          const redLuma = luminanceAt(source, redIndex);
+          const greenLuma = luminanceAt(source, greenIndex);
+          const blueLuma = luminanceAt(source, blueIndex);
+          red = (redLuma * splitColors[0][0] + greenLuma * splitColors[1][0] + blueLuma * splitColors[2][0]) * 0.82;
+          green = (redLuma * splitColors[0][1] + greenLuma * splitColors[1][1] + blueLuma * splitColors[2][1]) * 0.82;
+          blue = (redLuma * splitColors[0][2] + greenLuma * splitColors[1][2] + blueLuma * splitColors[2][2]) * 0.82;
+        } else if (isPsychedelicWrap) {
+          const redLuma = luminanceAt(source, redIndex);
+          const greenLuma = luminanceAt(source, greenIndex);
+          const blueLuma = luminanceAt(source, blueIndex);
+          const cycles = 1.5 + wrap * 5.5;
+          red = (Math.sin(redLuma * Math.PI * cycles * 1.12 + 0.4) * 0.5 + 0.5) * 255;
+          green = (Math.sin(greenLuma * Math.PI * cycles * 1.38 + 2.1) * 0.5 + 0.5) * 255;
+          blue = (Math.sin(blueLuma * Math.PI * cycles * 0.94 + 4.2) * 0.5 + 0.5) * 255;
+          const boost = 1.45 + wrap * 1.3;
+          red = clampByte((red - 128) * boost + 128);
+          green = clampByte((green - 128) * boost + 128);
+          blue = clampByte((blue - 128) * boost + 128);
+          const avgLuma = (redLuma + greenLuma + blueLuma) / 3;
+          if (avgLuma < 0.22 && avgLuma > 0.08) {
+            green = Math.min(255, green + 185);
+            red *= 0.25;
+            blue *= 0.25;
+          } else if (avgLuma <= 0.08) {
+            red *= 0.12;
+            green *= 0.12;
+            blue *= 0.12;
+          }
+        } else if (!naturalColors) {
+          const redLuma = luminanceAt(source, redIndex);
+          const greenLuma = luminanceAt(source, greenIndex);
+          const blueLuma = luminanceAt(source, blueIndex);
+          red = red * 0.18 + mappedColor(redLuma, stops)[0] * 0.82;
+          green = green * 0.18 + mappedColor(greenLuma, stops)[1] * 0.82;
+          blue = blue * 0.18 + mappedColor(blueLuma, stops)[2] * 0.82;
+        }
+
+        if (!isPsychedelicWrap && !isCelestial && !isAlgorithmic && wrap > 0) {
+          const freq = 1 + wrap * 4.5;
+          const applyWrap = (v) => {
+            const n = v / 255;
+            const wave = (Math.sin(n * Math.PI * freq) * 0.5 + 0.5) * 255;
+            return v * (1 - wrap * 0.75) + wave * (wrap * 0.75);
+          };
+          red = applyWrap(red);
+          green = applyWrap(green);
+          blue = applyWrap(blue);
+        }
+
+        const edge = edgeMap ? edgeMap[baseIndex / 4] * edgePunch : 0;
+        const edgeContrast = 1 + edge * 1.8;
+        const edgeInk = edge * 105;
+        red = (red - 128) * edgeContrast + 128 - edgeInk;
+        green = (green - 128) * edgeContrast + 128 - edgeInk;
+        blue = (blue - 128) * edgeContrast + 128 - edgeInk;
+
+        const noise = (random() - 0.5) * grain * 80;
+        const scanNoise =
+          scanlines && random() < 0.002 + glitch * 0.004
+            ? (random() - 0.5) * glitch * 100
+            : 0;
+        const outputRed = clampByte((red + noise + scanNoise) * scanline);
+        const outputGreen = clampByte((green + noise + scanNoise) * scanline);
+        const outputBlue = clampByte((blue + noise + scanNoise) * scanline);
+        target[baseIndex] = negativeColors ? 255 - outputRed : outputRed;
+        target[baseIndex + 1] = negativeColors ? 255 - outputGreen : outputGreen;
+        target[baseIndex + 2] = negativeColors ? 255 - outputBlue : outputBlue;
+        target[baseIndex + 3] = source[baseIndex + 3];
+      }
+    }
+
+    targetContext.putImageData(output, 0, 0);
+    return output;
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      showToast("Choose a JPG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      showToast("That image is over 20 MB. Try a smaller one.");
+      return;
+    }
+
+    const nextUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = nextUrl;
+      const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
+      const width = Math.max(1, Math.round(image.naturalWidth * scale));
+      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      sourceCanvas.width = width;
+      sourceCanvas.height = height;
+      canvas.width = width;
+      canvas.height = height;
+      sourceContext.drawImage(image, 0, 0, width, height);
+      sourcePixels = sourceContext.getImageData(0, 0, width, height);
+      imageName = file.name.replace(/\.[^.]+$/, "") || "photo";
+      canvas.hidden = false;
+      document.getElementById("emptyState").hidden = true;
+      document.getElementById("previewStamp").hidden = false;
+      document.getElementById("replaceButton").textContent = "↗ Replace image";
+      document.getElementById("imageMeta").textContent = `${width} × ${height} · ${file.name.toUpperCase()}`;
+      document.getElementById("previewStatus").textContent = "SIGNAL LOCKED · EFFECT LIVE";
+      dropZone.classList.add("has-image");
+      document.getElementById("downloadButton").disabled = false;
+      applyVideoButton.disabled = false;
+      controlsToggle.hidden = false;
+      setControlsVisible(true);
+      renderSeed = Math.random() * 0xffffffff;
+      requestRender();
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(nextUrl);
+      showToast("Couldn't open that image. Try another file.");
+    };
+    image.src = nextUrl;
+  }
+
+  function getVideoRecorderType() {
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    return [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ].find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  }
+
+  let pendingVideo = null;
+  const saveVideoButton = document.createElement("button");
+  saveVideoButton.type = "button";
+  saveVideoButton.textContent = "Save video";
+  saveVideoButton.hidden = true;
+  saveVideoButton.className = applyVideoButton.className;
+  videoProgress.insertAdjacentElement("afterend", saveVideoButton);
+
+  function downloadVideo(blob, filename) {
+    const downloadUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = filename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+  }
+
+  function buildShareableVideo(blob, baseName, mimeType) {
+    if (!navigator.share || typeof navigator.canShare !== "function") return null;
+    const isMp4 = (mimeType || "").toLowerCase().includes("mp4");
+    const filename = `${baseName}-cyberbent.${isMp4 ? "mp4" : "webm"}`;
+    const file = new File([blob], filename, {
+      type: isMp4 ? "video/mp4" : "video/webm",
+    });
+    return navigator.canShare({ files: [file] }) ? { file, filename } : null;
+  }
+
+  saveVideoButton.addEventListener("click", () => {
+    if (!pendingVideo) return;
+    const payload = buildShareableVideo(
+      pendingVideo.blob,
+      pendingVideo.baseName,
+      pendingVideo.mimeType,
+    );
+
+    if (payload) {
+      showToast("Choose Save Video in the share sheet.");
+      navigator
+        .share({ files: [payload.file], title: payload.filename })
+        .catch((error) => {
+          if (error.name !== "AbortError") {
+            downloadVideo(pendingVideo.blob, payload.filename);
+          }
+        });
+      return;
+    }
+
+    downloadVideo(pendingVideo.blob, `${pendingVideo.baseName}-cyberbent.mp4`);
+  });
+
+  async function processVideoFile(file) {
+    if (!file) return;
+    const hasVideoExtension = /\.(mp4|mov|m4v|webm)$/i.test(file.name);
+    if (!file.type.startsWith("video/") && !hasVideoExtension) {
+      setVideoProgress("Choose a supported video file.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setVideoProgress("That video is over 20 MB. Try a smaller one.");
+      return;
+    }
+    if (!HTMLCanvasElement.prototype.captureStream || !getVideoRecorderType()) {
+      setVideoProgress("This browser can't export filtered video. Try a current Safari or Chrome.");
+      return;
+    }
+
+    let videoUrl = null;
+    let audioContext = null;
+    let stream = null;
+    let recorder = null;
+    let recordingResult = null;
+    const video = document.createElement("video");
+    const outputBaseName = file.name.replace(/\.[^.]+$/, "") || "video";
+    const disabledControls = [
+      ...Object.values(controls),
+      document.getElementById("randomizeButton"),
+      document.getElementById("downloadButton"),
+    ];
+    const originalDisabledStates = disabledControls.map((control) => control.disabled);
+    disabledControls.forEach((control) => {
+      control.disabled = true;
+    });
+    video.playsInline = true;
+    video.muted = true;
+    video.setAttribute("muted", "");
+    video.preload = "metadata";
+    applyVideoButton.disabled = true;
+    pendingVideo = null;
+    saveVideoButton.hidden = true;
+    setVideoProgress("Checking video metadata…");
+
+    try {
+      videoUrl = URL.createObjectURL(file);
+      await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(
+          () => reject(new Error("Video metadata took too long to load. Try another video.")),
+          45000,
+        );
+        const clearTimeoutAndResolve = () => {
+          window.clearTimeout(timeout);
+          resolve();
+        };
+        const clearTimeoutAndReject = () => {
+          window.clearTimeout(timeout);
+          reject(new Error("Couldn't open this video in your browser."));
+        };
+        video.addEventListener("loadedmetadata", clearTimeoutAndResolve, { once: true });
+        video.addEventListener("error", clearTimeoutAndReject, { once: true });
+        video.src = videoUrl;
+        video.load();
+      });
+
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        throw new Error("This video has no readable duration.");
+      }
+      if (video.duration > MAX_VIDEO_DURATION) {
+        throw new Error(`Choose a video that is ${MAX_VIDEO_DURATION} seconds or shorter.`);
+      }
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error("This video has no readable picture frames.");
+      }
+
+      const recorderType = getVideoRecorderType();
+      if (!recorderType) {
+        throw new Error("This browser can't export filtered video. Try a current Safari or Chrome.");
+      }
+      const scale = Math.min(
+        1,
+        MAX_VIDEO_EDGE / video.videoWidth,
+        MAX_VIDEO_EDGE / video.videoHeight,
+      );
+      const width = Math.max(2, Math.floor((video.videoWidth * scale) / 2) * 2);
+      const height = Math.max(2, Math.floor((video.videoHeight * scale) / 2) * 2);
+      const inputCanvas = document.createElement("canvas");
+      const inputContext = inputCanvas.getContext("2d", { willReadFrequently: true });
+      const outputCanvas = document.createElement("canvas");
+      const outputContext = outputCanvas.getContext("2d", { willReadFrequently: true });
+      inputCanvas.width = outputCanvas.width = width;
+      inputCanvas.height = outputCanvas.height = height;
+      const settings = getEffectSettings();
+      const videoSeed = renderSeed;
+      stream = outputCanvas.captureStream(VIDEO_FRAME_RATE);
+
+      const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent);
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!isIOS && AudioContextConstructor) {
+        setVideoProgress("Preparing audio…");
+        try {
+          audioContext = new AudioContextConstructor();
+          const audioSource = audioContext.createMediaElementSource(video);
+          const audioDestination = audioContext.createMediaStreamDestination();
+          audioSource.connect(audioDestination);
+          await waitWithTimeout(
+            audioContext.resume(),
+            1200,
+            "Audio setup timed out. Continuing without audio…",
+          );
+          const audioTrack =
+            audioContext.state === "running" && audioDestination.stream.getAudioTracks()[0];
+          if (audioTrack) stream.addTrack(audioTrack);
+          else {
+            await audioContext.close();
+            audioContext = null;
+          }
+        } catch {
+          if (audioContext && audioContext.state !== "closed") await audioContext.close();
+          audioContext = null;
+        }
+      }
+
+      recorder = new MediaRecorder(stream, {
+        mimeType: recorderType,
+        videoBitsPerSecond: 2500000,
+        audioBitsPerSecond: 128000,
+      });
+      const chunks = [];
+      recordingResult = new Promise((resolve, reject) => {
+        recorder.addEventListener("dataavailable", (event) => {
+          if (event.data.size) chunks.push(event.data);
+        });
+        recorder.addEventListener("error", () => reject(new Error("Video recording failed.")), {
+          once: true,
+        });
+        recorder.addEventListener(
+          "stop",
+          () => resolve(new Blob(chunks, { type: recorder.mimeType || recorderType })),
+          { once: true },
+        );
+      });
+      recordingResult.catch(() => {});
+      recorder.start(250);
+      video.currentTime = 0;
+      try {
+        await video.play();
+      } catch (playError) {
+        if (playError?.name === "NotAllowedError") {
+          throw new Error("iPhone Chrome blocked playback for this clip. Try a local clip saved in Files.");
+        }
+        throw playError;
+      }
+
+      setVideoProgress(`Rendering ${width} × ${height} at up to ${VIDEO_FRAME_RATE} fps…`, 0);
+      let nextFrameTime = 0;
+      let reusableOutput = null;
+      let lastProgress = -1;
+      const videoTrack = stream.getVideoTracks()[0];
+      await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(
+          () => reject(new Error("Video rendering timed out. Try a shorter or smaller video.")),
+          video.duration * 3000 + 15000,
+        );
+        const renderFrame = () => {
+          try {
+            if (video.currentTime >= nextFrameTime || video.ended) {
+              inputContext.drawImage(video, 0, 0, width, height);
+              const pixels = inputContext.getImageData(0, 0, width, height);
+              reusableOutput = renderImage(
+                outputContext,
+                pixels,
+                settings,
+                videoSeed,
+                reusableOutput,
+              );
+              videoTrack.requestFrame?.();
+              nextFrameTime = video.currentTime + 1 / VIDEO_FRAME_RATE;
+              const progress = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
+              if (progress !== lastProgress) {
+                videoProgress.value = progress;
+                lastProgress = progress;
+              }
+            }
+            if (video.ended) {
+              window.clearTimeout(timeout);
+              resolve();
+              return;
+            }
+            window.requestAnimationFrame(renderFrame);
+          } catch (error) {
+            window.clearTimeout(timeout);
+            reject(
+              new Error(
+                error.name === "SecurityError"
+                  ? "The browser blocked access to this video. Try another local video file."
+                  : "Couldn't render a video frame. Try a smaller video.",
+              ),
+            );
+          }
+        };
+        window.requestAnimationFrame(renderFrame);
+      });
+
+      setVideoProgress("Finishing video export…", 100);
+      if (recorder.state === "recording") recorder.stop();
+      const blob = await waitWithTimeout(
+        recordingResult,
+        12000,
+        "Video export is taking too long. Try another browser or a shorter clip.",
+      );
+      if (!blob.size) throw new Error("The browser couldn't create a video file.");
+      const mimeType = recorder.mimeType || recorderType;
+      const isMp4 = mimeType.toLowerCase().includes("mp4");
+      const filename = `${outputBaseName}-cyberbent.${isMp4 ? "mp4" : "webm"}`;
+      pendingVideo = { blob, baseName: outputBaseName, mimeType };
+
+      if (buildShareableVideo(blob, outputBaseName, mimeType)) {
+        saveVideoButton.hidden = false;
+        setVideoProgress(`Done · ${width} × ${height} · tap Save video`, 100);
+        showToast("Tap Save video, then Save Video to add to Photos.");
+      } else {
+        downloadVideo(blob, filename);
+        setVideoProgress(`Done · ${width} × ${height} · saved to your downloads`, 100);
+        showToast("Filtered video created on your device.");
+      }
+    } catch (error) {
+      videoProgress.hidden = true;
+      videoStatus.textContent = error.message;
+      showToast(error.message);
+      if (recorder?.state === "recording") recorder.stop();
+    } finally {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      if (audioContext && audioContext.state !== "closed") await audioContext.close();
+      disabledControls.forEach((control, index) => {
+        control.disabled = originalDisabledStates[index];
+      });
+      applyVideoButton.disabled = !sourcePixels;
+    }
+  }
+
+  document.getElementById("chooseButton").addEventListener("click", () => input.click());
+  document.getElementById("replaceButton").addEventListener("click", () => input.click());
+  applyVideoButton.addEventListener("click", () => {
+    if (!sourcePixels) return;
+    if (!HTMLCanvasElement.prototype.captureStream || !getVideoRecorderType()) {
+      showToast("This browser can't export filtered video. Try a current Safari or Chrome.");
+      return;
+    }
+    videoInput.click();
+  });
+  videoInput.addEventListener("change", (event) => {
+    const file = event.currentTarget.files[0];
+    event.currentTarget.value = "";
+    processVideoFile(file);
+  });
+  controlsToggle.addEventListener("click", () => {
+    setControlsVisible(controlPanel.hidden);
+  });
+  input.addEventListener("change", (event) => {
+    loadFile(event.currentTarget.files[0]);
+    event.currentTarget.value = "";
+  });
+
+  for (const eventName of ["dragenter", "dragover"]) {
+    dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      dropZone.classList.add("is-dragging");
+    });
+  }
+  for (const eventName of ["dragleave", "drop"]) {
+    dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      if (eventName === "drop" && event.dataTransfer.files[0]) loadFile(event.dataTransfer.files[0]);
+      dropZone.classList.remove("is-dragging");
+    });
+  }
+  document.addEventListener("dragover", (event) => event.preventDefault());
+  document.addEventListener("drop", (event) => event.preventDefault());
+
+  for (const [id, outputId] of [
+    ["glitchAmount", "glitchValue"],
+    ["edgeAmount", "edgeValue"],
+    ["colorShift", "colorShiftValue"],
+    ["wrapAmount", "wrapValue"],
+    ["grain", "grainValue"],
+    ["prismAmount", "prismValue"],
+    ["sparkleAmount", "sparkleValue"],
+    ["pillarAmount", "pillarValue"],
+    ["smearAngle", "smearAngleValue"],
+    ["meltAmount", "meltValue"],
+  ]) {
+    const range = document.getElementById(id);
+    updateRange(range, document.getElementById(outputId));
+    range.addEventListener("input", () => {
+      updateRange(range, document.getElementById(outputId));
+      requestRender();
+    });
+  }
+
+  controls.palette.addEventListener("change", () => {
+    updatePaletteSwatches();
+    requestRender();
+  });
+  controls.negativeColors.addEventListener("change", () => requestRender());
+  controls.scanlines.addEventListener("change", () => requestRender());
+  controls.chromeLiquid.addEventListener("change", () => requestRender());
+  controls.lightMask.addEventListener("change", () => requestRender());
+  updatePaletteSwatches();
+
+  document.getElementById("randomizeButton").addEventListener("click", () => {
+    const paletteNames = [
+      "natural",
+      "prism-peel",
+      "light-smear",
+      "crystal-glitter",
+      "liquid-ribbon",
+      "celestial-cloud",
+      "liquid-opal",
+      "psychedelic-wrap",
+      ...Object.keys(channelSplits),
+      ...Object.keys(palettes).filter(
+        (p) => !["celestial-cloud", "liquid-opal"].includes(p)
+      ),
+    ];
+    controls.palette.value = paletteNames[Math.floor(Math.random() * paletteNames.length)];
+    for (const range of [
+      controls.glitchAmount,
+      controls.edgeAmount,
+      controls.wrapAmount,
+      controls.grain,
+      controls.prismAmount,
+      controls.sparkleAmount,
+      controls.pillarAmount,
+      controls.meltAmount,
+    ]) {
+      range.value = String(18 + Math.floor(Math.random() * 83));
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    controls.colorShift.value = String(18 + Math.floor(Math.random() * 483));
+    controls.colorShift.dispatchEvent(new Event("input", { bubbles: true }));
+    controls.smearAngle.value = String(-90 + Math.floor(Math.random() * 181));
+    controls.smearAngle.dispatchEvent(new Event("input", { bubbles: true }));
+    controls.negativeColors.checked = Math.random() > 0.82;
+    controls.negativeColors.dispatchEvent(new Event("change", { bubbles: true }));
+    controls.scanlines.checked = Math.random() > 0.65;
+    controls.chromeLiquid.checked = Math.random() > 0.2;
+    controls.chromeLiquid.dispatchEvent(new Event("change", { bubbles: true }));
+    controls.lightMask.checked = Math.random() > 0.2;
+    controls.lightMask.dispatchEvent(new Event("change", { bubbles: true }));
+    updatePaletteSwatches();
+    requestRender(true);
+    showToast("New frequencies found ✳");
+  });
+
+  function downloadPng(blob, filename) {
+    const downloadUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = filename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  }
+
+  document.getElementById("downloadButton").addEventListener("click", () => {
+    if (!sourcePixels) return;
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast("Couldn't export this image. Please try again.");
+        return;
+      }
+      const filename = `${imageName}-cyberbent.png`;
+      const file = new File([blob], filename, { type: "image/png" });
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        showToast("Choose Save Image in the share sheet to add it to Photos.");
+        navigator.share({ files: [file], title: filename }).catch((error) => {
+          if (error.name !== "AbortError") {
+            showToast("Couldn't share the image. Starting a PNG download instead.");
+            downloadPng(blob, filename);
+          }
+        });
+        return;
+      }
+      downloadPng(blob, filename);
+    }, "image/png");
+  });
+})();
