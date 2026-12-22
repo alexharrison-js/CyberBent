@@ -205,7 +205,7 @@
     controls.scanlines.checked = false;
     controls.chromeLiquid.checked = false;
     controls.lightMask.checked = false;
-    controls.ghostOverlay.checked = true;
+    controls.ghostOverlay.checked = false;
     updatePaletteSwatches();
   }
 
@@ -312,7 +312,6 @@
     };
   }
 
-  // ---- Builds a transparent "chroma rainbow sketch" from any ImageData ----
   function buildRainbowGhostCanvas(width, height, pixels, strength = 1, hueOffset = 0) {
     const outCanvas = document.createElement("canvas");
     outCanvas.width = width;
@@ -518,6 +517,8 @@
 
     if (nothingActive) {
       target.set(source);
+      // Force opaque alpha on copies so MediaRecorder never captures transparent ghosts
+      for (let i = 3; i < target.length; i += 4) target[i] = 255;
       targetContext.putImageData(output, 0, 0);
       return output;
     }
@@ -818,7 +819,7 @@
         target[baseIndex] = negativeColors ? 255 - outputRed : outputRed;
         target[baseIndex + 1] = negativeColors ? 255 - outputGreen : outputGreen;
         target[baseIndex + 2] = negativeColors ? 255 - outputBlue : outputBlue;
-        target[baseIndex + 3] = source[baseIndex + 3];
+        target[baseIndex + 3] = 255;
       }
     }
 
@@ -972,7 +973,7 @@
     video.playsInline = true;
     video.muted = true;
     video.setAttribute("muted", "");
-    video.preload = "metadata";
+    video.preload = "auto";
     applyVideoButton.disabled = true;
     pendingVideo = null;
     saveVideoButton.hidden = true;
@@ -1057,6 +1058,41 @@
         }
       }
 
+      // Wait for first real frame before starting recorder (prevents black frame 0)
+      await new Promise((resolve) => {
+        if (video.readyState >= 2) resolve();
+        else video.addEventListener("loadeddata", () => resolve(), { once: true });
+      });
+
+      video.currentTime = 0;
+      video.playbackRate = 0.5;
+
+      // Draw first frame and optionally build ghost layer
+      inputContext.drawImage(video, 0, 0, width, height);
+      const firstPixels = inputContext.getImageData(0, 0, width, height);
+
+      const useGhost = settings.ghostOverlay;
+      const ghostInterval = Math.max(0, Math.round(settings.ghostInterval));
+      const ghostStack = [];
+      const MAX_GHOSTS = 8;
+
+      if (useGhost) {
+        ghostStack.push(buildRainbowGhostCanvas(width, height, firstPixels, 1.15, 0));
+      }
+
+      // Render frame 0 cleanly to outputCanvas before recorder starts
+      outputContext.save();
+      outputContext.globalAlpha = 1;
+      outputContext.globalCompositeOperation = "source-over";
+      outputContext.clearRect(0, 0, width, height);
+      renderImage(outputContext, firstPixels, settings, videoSeed, null);
+      if (useGhost && ghostStack.length > 0) {
+        outputContext.globalCompositeOperation = "screen";
+        outputContext.globalAlpha = 0.7;
+        outputContext.drawImage(ghostStack[0], 0, 0, width, height);
+      }
+      outputContext.restore();
+
       recorder = new MediaRecorder(stream, {
         mimeType: recorderType,
         videoBitsPerSecond: 2500000,
@@ -1078,28 +1114,6 @@
       });
       recordingResult.catch(() => {});
       recorder.start(250);
-      video.currentTime = 0;
-      video.playbackRate = 0.5;
-
-      // Wait until first frame is ready
-      await new Promise((resolve) => {
-        if (video.readyState >= 2) {
-          resolve();
-        } else {
-          video.addEventListener("loadeddata", () => resolve(), { once: true });
-        }
-      });
-
-      const useGhost = settings.ghostOverlay;
-      const ghostInterval = Math.max(0, Math.round(settings.ghostInterval));
-      const ghostStack = [];
-      const MAX_GHOSTS = 8;
-
-      if (useGhost) {
-        inputContext.drawImage(video, 0, 0, width, height);
-        const firstFramePixels = inputContext.getImageData(0, 0, width, height);
-        ghostStack.push(buildRainbowGhostCanvas(width, height, firstFramePixels, 1.15, 0));
-      }
 
       try {
         await video.play();
@@ -1127,6 +1141,12 @@
             if (video.currentTime >= nextFrameTime || video.ended) {
               inputContext.drawImage(video, 0, 0, width, height);
               const pixels = inputContext.getImageData(0, 0, width, height);
+
+              outputContext.save();
+              outputContext.globalAlpha = 1;
+              outputContext.globalCompositeOperation = "source-over";
+              outputContext.clearRect(0, 0, width, height);
+
               reusableOutput = renderImage(
                 outputContext,
                 pixels,
@@ -1135,8 +1155,7 @@
                 reusableOutput,
               );
 
-              if (useGhost) {
-                // Every N frames (if interval > 0), push a new rainbow ghost layer
+              if (useGhost && ghostStack.length > 0) {
                 if (
                   ghostInterval > 0 &&
                   frameCounter > 0 &&
@@ -1146,24 +1165,20 @@
                   ghostStack.push(
                     buildRainbowGhostCanvas(width, height, pixels, 1.1, hueShift)
                   );
-                  if (ghostStack.length > MAX_GHOSTS) {
-                    ghostStack.shift();
-                  }
+                  if (ghostStack.length > MAX_GHOSTS) ghostStack.shift();
                 }
 
-                // Composite the stacked ghosts transparently over the filtered frame
                 const layerAlpha = Math.max(
                   0.18,
                   Math.min(0.75, 0.75 / Math.sqrt(ghostStack.length))
                 );
-                outputContext.save();
                 outputContext.globalCompositeOperation = "screen";
                 for (let g = 0; g < ghostStack.length; g++) {
                   outputContext.globalAlpha = layerAlpha * (0.65 + 0.35 * (g / ghostStack.length));
                   outputContext.drawImage(ghostStack[g], 0, 0, width, height);
                 }
-                outputContext.restore();
               }
+              outputContext.restore();
 
               videoTrack.requestFrame?.();
               frameCounter++;
