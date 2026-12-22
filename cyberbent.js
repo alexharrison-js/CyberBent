@@ -106,7 +106,8 @@
     meltAmount: document.getElementById("meltAmount"),
     chromeLiquid: document.getElementById("chromeLiquid"),
     lightMask: document.getElementById("lightMask"),
-    ghostOverlay: document.getElementById("ghostOverlay") || null,
+    ghostOverlay: document.getElementById("ghostOverlay"),
+    ghostInterval: document.getElementById("ghostInterval"),
   };
 
   const videoInput = document.getElementById("videoInput");
@@ -192,6 +193,7 @@
       [controls.sparkleAmount, "sparkleValue"],
       [controls.pillarAmount, "pillarValue"],
       [controls.meltAmount, "meltValue"],
+      [controls.ghostInterval, "ghostIntervalValue"],
     ];
     for (const [range, outputId] of pairs) {
       range.value = "0";
@@ -203,7 +205,7 @@
     controls.scanlines.checked = false;
     controls.chromeLiquid.checked = false;
     controls.lightMask.checked = false;
-    if (controls.ghostOverlay) controls.ghostOverlay.checked = true;
+    controls.ghostOverlay.checked = true;
     updatePaletteSwatches();
   }
 
@@ -305,11 +307,13 @@
       melt: Number(controls.meltAmount.value) / 100,
       chromeLiquid: controls.chromeLiquid.checked,
       lightMask: controls.lightMask.checked,
+      ghostOverlay: controls.ghostOverlay.checked,
+      ghostInterval: Number(controls.ghostInterval.value),
     };
   }
 
   // ---- Builds a transparent "chroma rainbow sketch" from any ImageData ----
-  function buildRainbowGhostCanvas(width, height, pixels, strength = 1) {
+  function buildRainbowGhostCanvas(width, height, pixels, strength = 1, hueOffset = 0) {
     const outCanvas = document.createElement("canvas");
     outCanvas.width = width;
     outCanvas.height = height;
@@ -325,7 +329,6 @@
       luma[i] = luminanceAt(src, i * 4);
     }
 
-    // Fast horizontal blur for soft edge/contour detection
     const r = Math.max(1, Math.round(Math.min(width, height) * 0.006));
     const tmp = new Float32Array(pixelCount);
     for (let y = 0; y < height; y++) {
@@ -360,19 +363,24 @@
         const base = idx * 4;
         const l = luma[idx];
         const s = soft[idx];
-        const edge = Math.min(1, Math.abs(l - s) * 6 + Math.abs(l - (luma[Math.max(0, idx - 1)] || l)) * 3);
+        const edge = Math.min(
+          1,
+          Math.abs(l - s) * 6 + Math.abs(l - (luma[Math.max(0, idx - 1)] || l)) * 3
+        );
 
-        // Rainbow hue sweeps based on position + local brightness + soft cloud contour
-        const hue = ((x / width) * 0.85 + (y / height) * 0.55 + s * 1.6 + l * 0.8) % 1;
+        const hue =
+          ((x / width) * 0.85 +
+            (y / height) * 0.55 +
+            s * 1.6 +
+            l * 0.8 +
+            hueOffset) %
+          1;
         const rainbow = hueToRgb(hue);
 
-        // Transparent sketch: bright contours & highlights get stronger chroma lines,
-        // flat dark areas stay nearly transparent so the moving video shows through.
         const contour = Math.pow(edge, 0.85) * 1.35;
         const highlight = Math.pow(l, 2.2) * 0.75;
         const alpha = Math.max(0, Math.min(0.85, (contour + highlight) * 0.65 * strength));
 
-        // Pure chroma / rainbow color (slightly boosted saturation)
         dst[base] = clampByte(rainbow[0] * 1.05 + edge * 60);
         dst[base + 1] = clampByte(rainbow[1] * 1.05 + edge * 45);
         dst[base + 2] = clampByte(rainbow[2] * 1.15 + edge * 85);
@@ -1073,26 +1081,25 @@
       video.currentTime = 0;
       video.playbackRate = 0.5;
 
-      // Capture the first frame and pre-build the rainbow ghost overlay ONCE
-      setVideoProgress("Building rainbow ghost overlay…", 0);
+      // Wait until first frame is ready
       await new Promise((resolve) => {
-        const seekToZero = () => {
-          if (video.readyState >= 2) {
-            resolve();
-          } else {
-            video.addEventListener("loadeddata", () => resolve(), { once: true });
-          }
-        };
-        if (video.readyState >= 2) seekToZero();
-        else video.addEventListener("loadeddata", seekToZero, { once: true });
+        if (video.readyState >= 2) {
+          resolve();
+        } else {
+          video.addEventListener("loadeddata", () => resolve(), { once: true });
+        }
       });
 
-      inputContext.drawImage(video, 0, 0, width, height);
-      const firstFramePixels = inputContext.getImageData(0, 0, width, height);
-      const useGhost = controls.ghostOverlay ? controls.ghostOverlay.checked : true;
-      const ghostCanvas = useGhost
-        ? buildRainbowGhostCanvas(width, height, firstFramePixels, 1.15)
-        : null;
+      const useGhost = settings.ghostOverlay;
+      const ghostInterval = Math.max(0, Math.round(settings.ghostInterval));
+      const ghostStack = [];
+      const MAX_GHOSTS = 8;
+
+      if (useGhost) {
+        inputContext.drawImage(video, 0, 0, width, height);
+        const firstFramePixels = inputContext.getImageData(0, 0, width, height);
+        ghostStack.push(buildRainbowGhostCanvas(width, height, firstFramePixels, 1.15, 0));
+      }
 
       try {
         await video.play();
@@ -1107,6 +1114,7 @@
       let nextFrameTime = 0;
       let reusableOutput = null;
       let lastProgress = -1;
+      let frameCounter = 0;
       const videoTrack = stream.getVideoTracks()[0];
 
       await new Promise((resolve, reject) => {
@@ -1127,19 +1135,38 @@
                 reusableOutput,
               );
 
-              // Composite the cached transparent rainbow ghost over the live filtered frame
-              if (ghostCanvas) {
+              if (useGhost) {
+                // Every N frames (if interval > 0), push a new rainbow ghost layer
+                if (
+                  ghostInterval > 0 &&
+                  frameCounter > 0 &&
+                  frameCounter % ghostInterval === 0
+                ) {
+                  const hueShift = (ghostStack.length * 0.13) % 1;
+                  ghostStack.push(
+                    buildRainbowGhostCanvas(width, height, pixels, 1.1, hueShift)
+                  );
+                  if (ghostStack.length > MAX_GHOSTS) {
+                    ghostStack.shift();
+                  }
+                }
+
+                // Composite the stacked ghosts transparently over the filtered frame
+                const layerAlpha = Math.max(
+                  0.18,
+                  Math.min(0.75, 0.75 / Math.sqrt(ghostStack.length))
+                );
                 outputContext.save();
                 outputContext.globalCompositeOperation = "screen";
-                outputContext.globalAlpha = 0.72;
-                outputContext.drawImage(ghostCanvas, 0, 0, width, height);
-                outputContext.globalCompositeOperation = "lighter";
-                outputContext.globalAlpha = 0.25;
-                outputContext.drawImage(ghostCanvas, 0, 0, width, height);
+                for (let g = 0; g < ghostStack.length; g++) {
+                  outputContext.globalAlpha = layerAlpha * (0.65 + 0.35 * (g / ghostStack.length));
+                  outputContext.drawImage(ghostStack[g], 0, 0, width, height);
+                }
                 outputContext.restore();
               }
 
               videoTrack.requestFrame?.();
+              frameCounter++;
               nextFrameTime = video.currentTime + (1 / VIDEO_FRAME_RATE) * 0.5;
               const progress = Math.min(100, Math.round((video.currentTime / video.duration) * 100));
               if (progress !== lastProgress) {
@@ -1258,6 +1285,7 @@
     ["pillarAmount", "pillarValue"],
     ["smearAngle", "smearAngleValue"],
     ["meltAmount", "meltValue"],
+    ["ghostInterval", "ghostIntervalValue"],
   ]) {
     const range = document.getElementById(id);
     updateRange(range, document.getElementById(outputId));
@@ -1286,9 +1314,7 @@
   controls.scanlines.addEventListener("change", () => requestRender(false, true));
   controls.chromeLiquid.addEventListener("change", () => requestRender(false, true));
   controls.lightMask.addEventListener("change", () => requestRender(false, true));
-  if (controls.ghostOverlay) {
-    controls.ghostOverlay.addEventListener("change", () => requestRender(false, true));
-  }
+  controls.ghostOverlay.addEventListener("change", () => requestRender(false, true));
   updatePaletteSwatches();
 
   document.getElementById("randomizeButton").addEventListener("click", () => {
@@ -1324,6 +1350,10 @@
     controls.colorShift.dispatchEvent(new Event("input", { bubbles: true }));
     controls.smearAngle.value = String(-90 + Math.floor(Math.random() * 181));
     controls.smearAngle.dispatchEvent(new Event("input", { bubbles: true }));
+    controls.ghostInterval.value = String(Math.floor(Math.random() * 30));
+    controls.ghostInterval.dispatchEvent(new Event("input", { bubbles: true }));
+    controls.ghostOverlay.checked = Math.random() > 0.25;
+    controls.ghostOverlay.dispatchEvent(new Event("change", { bubbles: true }));
     controls.negativeColors.checked = Math.random() > 0.82;
     controls.negativeColors.dispatchEvent(new Event("change", { bubbles: true }));
     controls.scanlines.checked = Math.random() > 0.65;
