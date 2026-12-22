@@ -93,6 +93,10 @@
                 <div class="select-wrap">
                   <select id="paletteSelect">
                     <option value="natural">No color filter · natural RGB</option>
+                    <option value="prism-peel">Prism peel · chromatic dispersion</option>
+                    <option value="light-smear">Light smear · directional streaks</option>
+                    <option value="crystal-glitter">Crystal glitter · bokeh dust</option>
+                    <option value="liquid-ribbon">Liquid ribbon · melted contours</option>
                     <option value="celestial-cloud">Celestial Cloud · iridescent dream</option>
                     <option value="liquid-opal">Liquid Opal · chrome &amp; pearl</option>
                     <option value="psychedelic-wrap">Psychedelic contour (Solarized)</option>
@@ -143,36 +147,52 @@
                   <div class="range-ends"><span>ALIGNED</span><span>PRISMATIC</span></div>
                 </div>
 
-                <div class="slider-control grain-control">
-                  <label class="control-label" for="grain">
-                    <span>Signal grain</span><output id="grainValue">46</output>
-                  </label>
-                  <input id="grain" type="range" min="0" max="100" value="46" />
-                  <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
-                </div>
-
                 <div class="slider-control">
                   <label class="control-label" for="prismAmount">
-                    <span>Iridescent cloud bloom</span><output id="prismValue">72</output>
+                    <span>Prism dispersion peel</span><output id="prismValue">75</output>
                   </label>
-                  <input id="prismAmount" type="range" min="0" max="100" value="72" />
-                  <div class="range-ends"><span>FLAT</span><span>OPALESCENT</span></div>
+                  <input id="prismAmount" type="range" min="0" max="100" value="75" />
+                  <div class="range-ends"><span>NONE</span><span>RAINBOW PEEL</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="sparkleAmount">
-                    <span>Star sparkle &amp; glitter</span><output id="sparkleValue">78</output>
+                    <span>Glitter &amp; star sparkle</span><output id="sparkleValue">80</output>
                   </label>
-                  <input id="sparkleAmount" type="range" min="0" max="100" value="78" />
+                  <input id="sparkleAmount" type="range" min="0" max="100" value="80" />
                   <div class="range-ends"><span>MATTE</span><span>SPARKLING</span></div>
                 </div>
 
                 <div class="slider-control">
                   <label class="control-label" for="pillarAmount">
-                    <span>Liquid chrome / melt warp</span><output id="pillarValue">55</output>
+                    <span>Light smear / streak length</span><output id="pillarValue">65</output>
                   </label>
-                  <input id="pillarAmount" type="range" min="0" max="100" value="55" />
-                  <div class="range-ends"><span>SHARP</span><span>LIQUID</span></div>
+                  <input id="pillarAmount" type="range" min="0" max="100" value="65" />
+                  <div class="range-ends"><span>SHORT</span><span>LONG TRAILS</span></div>
+                </div>
+
+                <div class="slider-control">
+                  <label class="control-label" for="smearAngle">
+                    <span>Smear direction</span><output id="smearAngleValue">0</output>
+                  </label>
+                  <input id="smearAngle" type="range" min="-90" max="90" value="0" />
+                  <div class="range-ends"><span>VERTICAL</span><span>HORIZONTAL</span></div>
+                </div>
+
+                <div class="slider-control">
+                  <label class="control-label" for="meltAmount">
+                    <span>Liquid melt / ribbon warp</span><output id="meltValue">45</output>
+                  </label>
+                  <input id="meltAmount" type="range" min="0" max="100" value="45" />
+                  <div class="range-ends"><span>SHARP</span><span>MELTED</span></div>
+                </div>
+
+                <div class="slider-control">
+                  <label class="control-label" for="grain">
+                    <span>Signal grain</span><output id="grainValue">30</output>
+                  </label>
+                  <input id="grain" type="range" min="0" max="100" value="30" />
+                  <div class="range-ends"><span>CLEAN</span><span>FUZZY</span></div>
                 </div>
 
                 <div class="toggle-row">
@@ -204,6 +224,17 @@
                   </div>
                   <label class="switch" aria-label="Toggle dreamy diffusion">
                     <input id="chromeLiquid" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <span class="toggle-title">Dark-mask light trails</span>
+                    <span class="toggle-subtitle">Only smear bright light, keep darks deep</span>
+                  </div>
+                  <label class="switch" aria-label="Toggle dark-mask light trails">
+                    <input id="lightMask" type="checkbox" checked />
                     <span class="switch-track"></span>
                   </label>
                 </div>
